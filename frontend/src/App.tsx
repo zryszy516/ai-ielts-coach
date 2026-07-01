@@ -7,6 +7,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { History } from "./pages/History";
 import { Materials } from "./pages/Materials";
 import { Profile } from "./pages/Profile";
+import { SpeakingTraining } from "./pages/SpeakingTraining";
 import { Vocabulary } from "./pages/Vocabulary";
 import { WritingCorrection } from "./pages/WritingCorrection";
 
@@ -28,6 +29,7 @@ export default function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/materials" element={<Materials />} />
+            <Route path="/speaking" element={<SpeakingTraining />} />
             <Route path="/writing" element={<WritingCorrection />} />
             <Route path="/vocabulary" element={<Vocabulary />} />
             <Route path="/history" element={<History />} />
