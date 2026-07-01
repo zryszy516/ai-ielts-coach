@@ -233,28 +233,55 @@ body {
   margin-bottom: 8px;
 }
 
-.speakingTrainer {
+.speakingWorkspace .ant-card-body {
+  padding: 0;
+}
+
+.speakingPracticeGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr);
-  gap: 16px;
-  min-height: 0;
-  overflow-y: auto;
-  padding-right: 4px;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 0.82fr);
+  min-height: 420px;
 }
 
-.speakingTrainer > .ant-card:last-child {
-  grid-column: 1 / -1;
+.speakingPracticeMain,
+.speakingReviewPanel {
+  padding: 22px;
 }
 
-.speakingQuestionShell {
+.speakingPracticeMain {
+  border-right: 1px solid #e5e7eb;
+}
+
+.speakingReviewPanel {
+  background: #fbfcfa;
+}
+
+.speakingQuestionShell,
+.speakingEmptyState {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  min-height: 260px;
+  min-height: 300px;
   padding: 16px;
   border: 1px solid #d8e2dc;
   border-radius: 8px;
   background: #f9fbf8;
+}
+
+.speakingEmptyState {
+  justify-content: center;
+}
+
+.speakingTimerRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: center;
+  margin-top: auto;
+}
+
+.speakingLibraryCard .ant-card-body {
+  padding-top: 8px;
 }
 
 .speakingPromptPreview,
@@ -285,7 +312,12 @@ body {
     min-height: 520px;
   }
 
-  .speakingTrainer {
+  .speakingPracticeGrid {
     grid-template-columns: 1fr;
+  }
+
+  .speakingPracticeMain {
+    border-right: 0;
+    border-bottom: 1px solid #e5e7eb;
   }
 }

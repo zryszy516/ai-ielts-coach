@@ -1,4 +1,4 @@
-import { Button, Card, Empty, Input, List, Modal, Segmented, Space, Statistic, Tag, Typography, message as antdMessage } from "antd";
+import { Button, Card, Empty, Input, List, Modal, Segmented, Space, Statistic, Tabs, Tag, Typography, message as antdMessage } from "antd";
 import dayjs from "dayjs";
 import { ImagePlus, Mic, Play, Square, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -309,7 +309,7 @@ export function SpeakingTraining() {
       <div className="pageTitleRow">
         <div>
           <Typography.Title level={2}>口语训练</Typography.Title>
-          <Typography.Text type="secondary">导入口语题库后，系统会随机优先抽取未练或练得少的 Part 2 题进行训练。</Typography.Text>
+          <Typography.Text type="secondary">导入口语题库后，系统会按当前 Part 范围优先抽取未练或练得少的题进行训练。</Typography.Text>
         </div>
         <Space>
           <Segmented
@@ -321,122 +321,137 @@ export function SpeakingTraining() {
         </Space>
       </div>
 
-      <div className="speakingTrainer">
-        <Card title="开始训练">
-          <Space direction="vertical" size="middle" className="wide">
-            <Space wrap>
-              <Button type="primary" size="large" icon={<Mic size={16} />} onClick={startSpeakingPractice} loading={loading}>
-                开始口语训练
-              </Button>
-              <Button icon={<Play size={16} />} onClick={recommendQuestion} loading={loading}>换一道题</Button>
-              <Button icon={<Volume2 size={16} />} onClick={() => speakQuestion()} disabled={!question}>只听题目</Button>
-            </Space>
-            {question ? (
-              <div className="speakingQuestionShell">
-                <Space wrap>
-                  <Tag color="blue">{question.part}</Tag>
-                  <Tag>{question.topic}</Tag>
-                  <Tag color={question.status === "practiced" ? "green" : "default"}>{question.practice_count ? `已练 ${question.practice_count} 次` : "未练"}</Tag>
-                </Space>
-                <Typography.Title level={4}>训练中不显示题目字幕</Typography.Title>
-                <Typography.Text type="secondary">开始后系统会朗读题目，准备和录音阶段不显示完整题面。结束后再查看题目、填写转写并获取反馈。</Typography.Text>
-                {speakingPhase !== "idle" ? (
-                  <Space size="large" wrap>
+      <Card className="speakingWorkspace">
+        <div className="speakingPracticeGrid">
+          <div className="speakingPracticeMain">
+            <Space direction="vertical" size="large" className="wide">
+              <Space wrap>
+                <Button type="primary" size="large" icon={<Mic size={16} />} onClick={startSpeakingPractice} loading={loading}>
+                  开始口语训练
+                </Button>
+                <Button icon={<Play size={16} />} onClick={recommendQuestion} loading={loading}>换一道题</Button>
+                <Button icon={<Volume2 size={16} />} onClick={() => speakQuestion()} disabled={!question}>只听题目</Button>
+                <Button danger icon={<X size={16} />} onClick={interruptPractice} disabled={!canInterrupt}>中断本次训练</Button>
+              </Space>
+              {question ? (
+                <div className="speakingQuestionShell">
+                  <Space wrap>
+                    <Tag color="blue">{question.part}</Tag>
+                    <Tag>{question.topic}</Tag>
+                    <Tag color={question.status === "practiced" ? "green" : "default"}>{question.practice_count ? `已练 ${question.practice_count} 次` : "未练"}</Tag>
+                  </Space>
+                  <Typography.Title level={4}>训练中不显示题目字幕</Typography.Title>
+                  <Typography.Text type="secondary">开始后系统会朗读题目，准备和录音阶段不显示完整题面。结束后再查看题目、填写转写并获取反馈。</Typography.Text>
+                  <div className="speakingTimerRow">
                     <Statistic title="准备倒计时" value={prepSeconds} suffix="秒" />
                     <Statistic title="作答倒计时" value={recordSeconds} suffix="秒" />
-                    <Tag color={speakingPhase === "recording" ? "red" : "blue"}>
-                      {speakingPhase === "prep" ? "准备中" : speakingPhase === "recording" ? "录音中" : "等待反馈"}
+                    <Tag color={speakingPhase === "recording" ? "red" : speakingPhase === "idle" ? "default" : "blue"}>
+                      {speakingPhase === "idle" ? "未开始" : speakingPhase === "prep" ? "准备中" : speakingPhase === "recording" ? "录音中" : "等待反馈"}
                     </Tag>
                     <Button icon={<Square size={16} />} onClick={stopRecording} disabled={speakingPhase !== "recording"}>结束录音</Button>
-                    <Button danger icon={<X size={16} />} onClick={interruptPractice} disabled={!canInterrupt}>中断本次训练</Button>
-                  </Space>
-                ) : null}
-              </div>
-            ) : (
-              <Empty description="还没有抽题，点击开始口语训练后会从题库抽取" />
-            )}
-          </Space>
-        </Card>
-
-        <Card title="训练反馈">
-          <Space direction="vertical" size="middle" className="wide">
-            {question && speakingPhase === "review" ? (
-              <div className="speakingPromptPreview">
-                <Typography.Text strong>{question.prompt}</Typography.Text>
-                {question.cue_points ? <Typography.Paragraph>{question.cue_points}</Typography.Paragraph> : null}
-              </div>
-            ) : null}
-            {audioBlob ? <audio className="wide" controls src={URL.createObjectURL(audioBlob)} /> : null}
-            <Input.TextArea
-              rows={6}
-              value={transcript}
-              onChange={(event) => setTranscript(event.target.value)}
-              placeholder="录音结束后点击自动转写。你也可以在这里手动修正转写文本。"
-            />
-            {transcription ? (
-              <Space wrap>
-                <Tag color="blue">语速 {transcription.speech_rate_wpm ?? "未知"} WPM</Tag>
-                <Tag color={transcription.pause_count >= 3 ? "orange" : "green"}>长停顿 {transcription.pause_count} 次</Tag>
-                <Tag>最长停顿 {Math.round(transcription.max_pause_ms / 1000)} 秒</Tag>
-              </Space>
-            ) : null}
-            <Space wrap>
-              <Button onClick={transcribeRecording} loading={loading} disabled={!audioBlob && !audioUrl}>自动转写并分析停顿</Button>
-              <Button type="primary" onClick={submitSpeakingSession} loading={loading} disabled={!question}>提交并生成反馈</Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="speakingEmptyState">
+                  <Empty description="点击开始口语训练后，系统会从当前 Part 范围里抽取一道题" />
+                </div>
+              )}
             </Space>
-            {latestFeedback ? <div className="speakingFeedback">{latestFeedback}</div> : null}
-          </Space>
-        </Card>
-
-        <Card title="已导入口语题库">
-          <List
-            dataSource={questions}
-            locale={{ emptyText: "暂无题目，先导入口语题库" }}
-            renderItem={(item) => (
-              <List.Item
-                actions={[
-                  <Button type="link" onClick={() => setQuestionDetail(item)} key="detail">查看</Button>,
-                  <Button type="link" onClick={() => { setQuestion(item); speakQuestion(item); }} key="practice">练这题</Button>
-                ]}
-              >
-                <Space direction="vertical" className="wide">
-                  <Space wrap>
-                    <Typography.Text strong>{item.title}</Typography.Text>
-                    <Tag color="blue">{item.part}</Tag>
-                    <Tag>{item.topic}</Tag>
-                    <Tag color={item.status === "practiced" ? "green" : "default"}>{item.practice_count ? `已练 ${item.practice_count} 次` : "未练"}</Tag>
-                  </Space>
-                  <Typography.Text type="secondary">
-                    {item.source_title || "未标注来源"}{item.last_practiced_at ? ` · 上次练习 ${dayjs(item.last_practiced_at).format("MM-DD HH:mm")}` : ""}
-                  </Typography.Text>
+          </div>
+          <div className="speakingReviewPanel">
+            <Typography.Title level={4}>训练反馈</Typography.Title>
+            <Space direction="vertical" size="middle" className="wide">
+              {question && speakingPhase === "review" ? (
+                <div className="speakingPromptPreview">
+                  <Typography.Text strong>{question.prompt}</Typography.Text>
+                  {question.cue_points ? <Typography.Paragraph>{question.cue_points}</Typography.Paragraph> : null}
+                </div>
+              ) : null}
+              {audioBlob ? <audio className="wide" controls src={URL.createObjectURL(audioBlob)} /> : null}
+              <Input.TextArea
+                rows={5}
+                value={transcript}
+                onChange={(event) => setTranscript(event.target.value)}
+                placeholder="录音结束后点击自动转写。你也可以在这里手动修正转写文本。"
+              />
+              {transcription ? (
+                <Space wrap>
+                  <Tag color="blue">语速 {transcription.speech_rate_wpm ?? "未知"} WPM</Tag>
+                  <Tag color={transcription.pause_count >= 3 ? "orange" : "green"}>长停顿 {transcription.pause_count} 次</Tag>
+                  <Tag>最长停顿 {Math.round(transcription.max_pause_ms / 1000)} 秒</Tag>
                 </Space>
-              </List.Item>
-            )}
-          />
-        </Card>
+              ) : null}
+              <Space wrap>
+                <Button onClick={transcribeRecording} loading={loading} disabled={!audioBlob && !audioUrl}>自动转写并分析停顿</Button>
+                <Button type="primary" onClick={submitSpeakingSession} loading={loading} disabled={!question}>提交并生成反馈</Button>
+              </Space>
+              {latestFeedback ? <div className="speakingFeedback">{latestFeedback}</div> : null}
+            </Space>
+          </div>
+        </div>
+      </Card>
 
-        <Card title="口语训练记录">
-          <List
-            dataSource={speakingSessions}
-            locale={{ emptyText: "暂无口语训练记录" }}
-            renderItem={(item) => (
-              <List.Item>
-                <Space direction="vertical" className="wide">
-                  <Space wrap>
-                    <Typography.Text strong>{item.question.title}</Typography.Text>
-                    <Tag>{dayjs(item.created_at).format("MM-DD HH:mm")}</Tag>
-                    <Tag>{item.duration_seconds} 秒</Tag>
-                    {item.speech_rate_wpm ? <Tag color="blue">{item.speech_rate_wpm} WPM</Tag> : null}
-                    {item.pause_count ? <Tag color="orange">停顿 {item.pause_count} 次</Tag> : null}
-                    {item.issue_tags ? <Tag color="orange">{item.issue_tags}</Tag> : null}
-                  </Space>
-                  <Typography.Text type="secondary">{item.next_drill}</Typography.Text>
-                </Space>
-              </List.Item>
-            )}
-          />
-        </Card>
-      </div>
+      <Card className="speakingLibraryCard">
+        <Tabs
+          items={[
+            {
+              key: "questions",
+              label: `题库 ${questions.length}`,
+              children: (
+                <List
+                  dataSource={questions}
+                  locale={{ emptyText: "暂无题目，先导入口语题库" }}
+                  renderItem={(item) => (
+                    <List.Item
+                      actions={[
+                        <Button type="link" onClick={() => setQuestionDetail(item)} key="detail">查看</Button>,
+                        <Button type="link" onClick={() => { setQuestion(item); speakQuestion(item); }} key="practice">练这题</Button>
+                      ]}
+                    >
+                      <Space direction="vertical" className="wide">
+                        <Space wrap>
+                          <Typography.Text strong>{item.title}</Typography.Text>
+                          <Tag color="blue">{item.part}</Tag>
+                          <Tag>{item.topic}</Tag>
+                          <Tag color={item.status === "practiced" ? "green" : "default"}>{item.practice_count ? `已练 ${item.practice_count} 次` : "未练"}</Tag>
+                        </Space>
+                        <Typography.Text type="secondary">
+                          {item.source_title || "未标注来源"}{item.last_practiced_at ? ` · 上次练习 ${dayjs(item.last_practiced_at).format("MM-DD HH:mm")}` : ""}
+                        </Typography.Text>
+                      </Space>
+                    </List.Item>
+                  )}
+                />
+              )
+            },
+            {
+              key: "records",
+              label: `记录 ${speakingSessions.length}`,
+              children: (
+                <List
+                  dataSource={speakingSessions}
+                  locale={{ emptyText: "暂无口语训练记录" }}
+                  renderItem={(item) => (
+                    <List.Item>
+                      <Space direction="vertical" className="wide">
+                        <Space wrap>
+                          <Typography.Text strong>{item.question.title}</Typography.Text>
+                          <Tag>{dayjs(item.created_at).format("MM-DD HH:mm")}</Tag>
+                          <Tag>{item.duration_seconds} 秒</Tag>
+                          {item.speech_rate_wpm ? <Tag color="blue">{item.speech_rate_wpm} WPM</Tag> : null}
+                          {item.pause_count ? <Tag color="orange">停顿 {item.pause_count} 次</Tag> : null}
+                          {item.issue_tags ? <Tag color="orange">{item.issue_tags}</Tag> : null}
+                        </Space>
+                        <Typography.Text type="secondary">{item.next_drill}</Typography.Text>
+                      </Space>
+                    </List.Item>
+                  )}
+                />
+              )
+            }
+          ]}
+        />
+      </Card>
 
       <Modal
         title="导入口语题库"
