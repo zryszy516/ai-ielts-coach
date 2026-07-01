@@ -160,17 +160,29 @@ export type SpeakingSession = {
   question_id: number;
   audio_url: string;
   transcript: string;
+  transcript_timestamps: string;
   duration_seconds: number;
   feedback: string;
   fluency_score?: number | null;
   coherence_score?: number | null;
   lexical_score?: number | null;
   grammar_score?: number | null;
+  speech_rate_wpm?: number | null;
+  pause_count: number;
+  max_pause_ms: number;
   pronunciation_note: string;
   issue_tags: string;
   next_drill: string;
   created_at: string;
   question: SpeakingQuestion;
+};
+
+export type SpeakingTranscription = {
+  transcript: string;
+  transcript_timestamps: string;
+  speech_rate_wpm?: number | null;
+  pause_count: number;
+  max_pause_ms: number;
 };
 
 export type WritingCorrection = {

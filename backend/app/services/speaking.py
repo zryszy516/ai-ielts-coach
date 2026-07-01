@@ -156,13 +156,19 @@ def _fallback_feedback(question: SpeakingQuestion, transcript: str, duration_sec
     )
 
 
-def _issue_tags(transcript: str, duration_seconds: int) -> str:
+def _issue_tags(transcript: str, duration_seconds: int, pause_count: int = 0, speech_rate_wpm: Optional[float] = None) -> str:
     tags = []
     word_count = len(re.findall(r"\b[a-zA-Z']+\b", transcript))
     if duration_seconds and duration_seconds < 70:
         tags.append("回答过短")
     if word_count < 90:
         tags.append("展开不足")
+    if pause_count >= 3:
+        tags.append("停顿偏多")
+    if speech_rate_wpm is not None and speech_rate_wpm < 90:
+        tags.append("语速偏慢")
+    if speech_rate_wpm is not None and speech_rate_wpm > 180:
+        tags.append("语速偏快")
     if len(set(re.findall(r"\b[a-zA-Z]{4,}\b", transcript.lower()))) < 25 and word_count > 80:
         tags.append("词汇重复")
     return ",".join(tags)
@@ -175,14 +181,23 @@ def create_speaking_session(
     transcript: str,
     duration_seconds: int = 0,
     audio_url: str = "",
+    transcript_timestamps: str = "",
+    speech_rate_wpm: Optional[float] = None,
+    pause_count: int = 0,
+    max_pause_ms: int = 0,
 ) -> SpeakingPracticeSession:
     fallback = _fallback_feedback(question, transcript, duration_seconds)
+    fluency_context = (
+        f"自动转写流畅度指标：语速 {speech_rate_wpm or '未知'} words/min；"
+        f"超过 1.2 秒停顿 {pause_count} 次；最长停顿 {max_pause_ms} ms。"
+    )
     prompt = (
         "你是 IELTS Speaking 教练。请根据公开雅思口语评分维度，对这次练习做结构化反馈。"
-        "只基于转写文本评价内容、流利连贯、词汇和语法；如果没有专业发音评分模型，不要假装能准确评分发音。\n\n"
+        "可以结合自动转写时间戳评价语速和停顿，但不要假装能准确评价发音音素。\n\n"
         f"题目：{question.prompt}\n提示点：{question.cue_points or '无'}\n"
-        f"练习时长：{duration_seconds} 秒\n转写文本：\n{transcript}\n\n"
-        "输出格式：\n本次表现：...\n主要问题：...\n可提升表达：...\n下一次训练：..."
+        f"练习时长：{duration_seconds} 秒\n{fluency_context}\n"
+        f"转写文本：\n{transcript}\n\n"
+        "输出格式：\n本次表现：...\n流畅度依据：...\n主要问题：...\n可提升表达：...\n下一次训练：..."
     )
     feedback = safe_chat_completion(
         [
@@ -192,16 +207,20 @@ def create_speaking_session(
         fallback=fallback,
         max_tokens=650,
     )
-    tags = _issue_tags(transcript, duration_seconds)
+    tags = _issue_tags(transcript, duration_seconds, pause_count, speech_rate_wpm)
     next_drill = "同一道题重练 90 秒：每个观点后补一个具体例子，并用一句话收束。"
     session = SpeakingPracticeSession(
         user_id=user.id,
         question_id=question.id,
         audio_url=audio_url,
         transcript=transcript,
+        transcript_timestamps=transcript_timestamps,
         duration_seconds=duration_seconds,
         feedback=feedback,
-        pronunciation_note="当前版本只保存录音，不做专业发音评分；后续可接入 STT/语音评分模型。",
+        speech_rate_wpm=speech_rate_wpm,
+        pause_count=pause_count,
+        max_pause_ms=max_pause_ms,
+        pronunciation_note="已接入带时间戳 STT，可分析语速和停顿；当前仍不做音素级发音评分。",
         issue_tags=tags,
         next_drill=next_drill,
     )
@@ -217,7 +236,7 @@ def create_speaking_session(
             actual_minutes=max(1, round(duration_seconds / 60)) if duration_seconds else None,
             error_tags=tags,
             reflection=next_drill,
-            issues=feedback[:800],
+            issues=f"{fluency_context}\n{feedback[:700]}",
             raw_note=transcript,
             ai_feedback=feedback,
             source="speaking_practice",

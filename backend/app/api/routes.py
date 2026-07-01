@@ -48,6 +48,8 @@ from app.schemas.schemas import (
     SpeakingQuestionRead,
     SpeakingSessionCreate,
     SpeakingSessionRead,
+    SpeakingTranscriptionRead,
+    SpeakingTranscriptionRequest,
     StudyRecordRead,
     StudyTaskRead,
     TaskCompleteRequest,
@@ -69,6 +71,7 @@ from app.services.learning_logs import create_learning_log, extract_learning_log
 from app.services.materials import create_material
 from app.services.planner import generate_daily_tasks
 from app.services.speaking import create_speaking_session, import_speaking_questions, recommend_speaking_question
+from app.services.stt import STTError, transcribe_with_timestamps
 from app.services.vocabulary import add_difficult_word, add_vocabulary_count, get_vocabulary_overview
 from app.services.writing import correct_writing
 
@@ -616,21 +619,64 @@ def upload_speaking_audio(file: UploadFile = File(...)):
     return {"audio_url": f"/uploads/speaking/{filename}"}
 
 
+def _speaking_audio_path(audio_url: str) -> Path:
+    prefix = "/uploads/speaking/"
+    if not audio_url.startswith(prefix):
+        raise HTTPException(status_code=400, detail="音频路径无效")
+    filename = Path(audio_url.removeprefix(prefix)).name
+    return SPEAKING_UPLOAD_DIR / filename
+
+
+def _transcribe_audio(audio_url: str, duration_seconds: int = 0) -> dict:
+    try:
+        result = transcribe_with_timestamps(_speaking_audio_path(audio_url), duration_seconds)
+    except STTError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {
+        "transcript": result.transcript,
+        "transcript_timestamps": json.dumps(result.timestamps, ensure_ascii=False),
+        "speech_rate_wpm": result.speech_rate_wpm,
+        "pause_count": result.pause_count,
+        "max_pause_ms": result.max_pause_ms,
+    }
+
+
+@router.post("/speaking/audio/transcribe", response_model=SpeakingTranscriptionRead)
+def transcribe_speaking_audio(payload: SpeakingTranscriptionRequest):
+    if not payload.audio_url:
+        raise HTTPException(status_code=400, detail="请先上传音频")
+    return _transcribe_audio(payload.audio_url, payload.duration_seconds)
+
+
 @router.post("/speaking/sessions", response_model=SpeakingSessionRead)
 def create_speaking_practice_session(payload: SpeakingSessionCreate, db: Session = Depends(get_db)):
     user = get_default_user(db)
     question = db.get(SpeakingQuestion, payload.question_id)
     if not question or question.user_id != user.id:
         raise HTTPException(status_code=404, detail="口语题目不存在")
-    if not payload.transcript.strip():
-        raise HTTPException(status_code=400, detail="请先填写本次口语转写文本，第一版暂不自动语音识别")
+    transcript = payload.transcript.strip()
+    stt_data = {
+        "transcript_timestamps": payload.transcript_timestamps,
+        "speech_rate_wpm": payload.speech_rate_wpm,
+        "pause_count": payload.pause_count,
+        "max_pause_ms": payload.max_pause_ms,
+    }
+    if payload.audio_url and not payload.transcript_timestamps:
+        stt_data = _transcribe_audio(payload.audio_url, payload.duration_seconds)
+        transcript = transcript or stt_data["transcript"]
+    if not transcript:
+        raise HTTPException(status_code=400, detail="未识别到转写文本，请检查录音或手动填写转写")
     return create_speaking_session(
         db,
         user,
         question,
-        payload.transcript,
+        transcript,
         payload.duration_seconds,
         payload.audio_url,
+        stt_data["transcript_timestamps"],
+        stt_data["speech_rate_wpm"],
+        stt_data["pause_count"],
+        stt_data["max_pause_ms"],
     )
 
 

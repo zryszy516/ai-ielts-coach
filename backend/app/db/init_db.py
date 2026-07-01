@@ -1,3 +1,5 @@
+from sqlalchemy import text
+
 from app.db.session import Base, SessionLocal, engine
 from app.models.entities import ActionTemplate, LearningMaterial, StudyRecord, StudyTask, User
 from app.services.materials import create_material
@@ -95,10 +97,20 @@ MODULE_LABELS = {
 }
 
 
+def _ensure_column(db, table: str, column: str, definition: str) -> None:
+    existing = {row[1] for row in db.execute(text(f"PRAGMA table_info({table})")).fetchall()}
+    if column not in existing:
+        db.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {definition}"))
+
+
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
+        _ensure_column(db, "speaking_practice_sessions", "transcript_timestamps", "TEXT DEFAULT ''")
+        _ensure_column(db, "speaking_practice_sessions", "speech_rate_wpm", "FLOAT")
+        _ensure_column(db, "speaking_practice_sessions", "pause_count", "INTEGER DEFAULT 0")
+        _ensure_column(db, "speaking_practice_sessions", "max_pause_ms", "INTEGER DEFAULT 0")
         if db.query(User).count() == 0:
             db.add(User(nickname="示例学习者"))
         if db.query(ActionTemplate).count() == 0:

@@ -3,7 +3,7 @@ import dayjs from "dayjs";
 import { ImagePlus, Mic, Play, Square, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { client } from "../api/client";
-import type { SpeakingQuestion, SpeakingSession } from "../types";
+import type { SpeakingQuestion, SpeakingSession, SpeakingTranscription } from "../types";
 
 type SpeakingPhase = "idle" | "prep" | "recording" | "review";
 
@@ -19,10 +19,13 @@ export function SpeakingTraining() {
   const [transcript, setTranscript] = useState("");
   const [audioBlob, setAudioBlob] = useState<Blob>();
   const [audioUrl, setAudioUrl] = useState("");
+  const [transcription, setTranscription] = useState<SpeakingTranscription>();
   const [latestFeedback, setLatestFeedback] = useState("");
   const [loading, setLoading] = useState(false);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const audioBuffersRef = useRef<Float32Array[]>([]);
 
   const loadSpeakingSessions = () => client.getSpeakingSessions().then(setSpeakingSessions);
 
@@ -70,6 +73,7 @@ export function SpeakingTraining() {
       setTranscript("");
       setAudioBlob(undefined);
       setAudioUrl("");
+      setTranscription(undefined);
       setSpeakingPhase("idle");
       speakQuestion(next);
     } catch {
@@ -115,26 +119,69 @@ export function SpeakingTraining() {
     setLatestFeedback("");
     setAudioBlob(undefined);
     setAudioUrl("");
+    setTranscription(undefined);
     setSpeakingPhase("prep");
     speakQuestion(trainingQuestion);
+  };
+
+  const encodeWav = (buffers: Float32Array[], inputSampleRate: number) => {
+    const inputLength = buffers.reduce((sum, buffer) => sum + buffer.length, 0);
+    const input = new Float32Array(inputLength);
+    let offset = 0;
+    buffers.forEach((buffer) => {
+      input.set(buffer, offset);
+      offset += buffer.length;
+    });
+
+    const outputSampleRate = 16000;
+    const ratio = inputSampleRate / outputSampleRate;
+    const outputLength = Math.floor(input.length / ratio);
+    const output = new Int16Array(outputLength);
+    for (let i = 0; i < outputLength; i += 1) {
+      const sample = input[Math.floor(i * ratio)] ?? 0;
+      output[i] = Math.max(-1, Math.min(1, sample)) * 0x7fff;
+    }
+
+    const buffer = new ArrayBuffer(44 + output.length * 2);
+    const view = new DataView(buffer);
+    const writeString = (position: number, value: string) => {
+      for (let i = 0; i < value.length; i += 1) view.setUint8(position + i, value.charCodeAt(i));
+    };
+    writeString(0, "RIFF");
+    view.setUint32(4, 36 + output.length * 2, true);
+    writeString(8, "WAVE");
+    writeString(12, "fmt ");
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, outputSampleRate, true);
+    view.setUint32(28, outputSampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeString(36, "data");
+    view.setUint32(40, output.length * 2, true);
+    for (let i = 0; i < output.length; i += 1) {
+      view.setInt16(44 + i * 2, output[i], true);
+    }
+    return new Blob([view], { type: "audio/wav" });
   };
 
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      audioChunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
-      recorderRef.current = recorder;
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) audioChunksRef.current.push(event.data);
+      const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
+      const context = new AudioContextCtor();
+      const source = context.createMediaStreamSource(stream);
+      const processor = context.createScriptProcessor(4096, 1, 1);
+      audioBuffersRef.current = [];
+      processor.onaudioprocess = (event) => {
+        audioBuffersRef.current.push(new Float32Array(event.inputBuffer.getChannelData(0)));
       };
-      recorder.onstop = () => {
-        const blob = new Blob(audioChunksRef.current, { type: "audio/webm" });
-        setAudioBlob(blob);
-        stream.getTracks().forEach((track) => track.stop());
-        setSpeakingPhase("review");
-      };
-      recorder.start();
+      source.connect(processor);
+      processor.connect(context.destination);
+      streamRef.current = stream;
+      audioContextRef.current = context;
+      processorRef.current = processor;
       setSpeakingPhase("recording");
     } catch {
       antdMessage.error("无法访问麦克风，请检查浏览器权限");
@@ -143,37 +190,81 @@ export function SpeakingTraining() {
   };
 
   const stopRecording = () => {
-    const recorder = recorderRef.current;
-    if (recorder && recorder.state !== "inactive") {
-      recorder.stop();
-    } else {
-      setSpeakingPhase("review");
+    processorRef.current?.disconnect();
+    processorRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    const context = audioContextRef.current;
+    if (context) {
+      const blob = encodeWav(audioBuffersRef.current, context.sampleRate);
+      setAudioBlob(blob);
+      context.close();
+      audioContextRef.current = null;
     }
+    setSpeakingPhase("review");
   };
 
-  const submitSpeakingSession = async () => {
-    if (!question || !transcript.trim()) {
-      antdMessage.warning("第一版还没有自动语音识别，请先填写本次口语转写文本");
+  const ensureUploadedAudio = async () => {
+    if (audioUrl) return audioUrl;
+    if (!audioBlob) return "";
+    const uploaded = await client.uploadSpeakingAudio(audioBlob);
+    setAudioUrl(uploaded.audio_url);
+    return uploaded.audio_url;
+  };
+
+  const transcribeRecording = async () => {
+    if (!audioBlob && !audioUrl) {
+      antdMessage.warning("请先完成录音");
       return;
     }
     setLoading(true);
     try {
-      let uploadedAudioUrl = audioUrl;
-      if (audioBlob && !uploadedAudioUrl) {
-        uploadedAudioUrl = (await client.uploadSpeakingAudio(audioBlob)).audio_url;
-        setAudioUrl(uploadedAudioUrl);
-      }
+      const uploadedAudioUrl = await ensureUploadedAudio();
+      const usedSeconds = Math.max(0, 120 - recordSeconds) || 120;
+      const result = await client.transcribeSpeakingAudio({ audio_url: uploadedAudioUrl, duration_seconds: usedSeconds });
+      setTranscription(result);
+      setTranscript(result.transcript);
+      antdMessage.success("自动转写完成");
+    } catch {
+      antdMessage.error("自动转写失败，请检查录音或稍后重试");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const submitSpeakingSession = async () => {
+    if (!question) return;
+    if (!transcript.trim() && !audioBlob && !audioUrl) {
+      antdMessage.warning("请先完成录音");
+      return;
+    }
+    setLoading(true);
+    try {
+      const uploadedAudioUrl = await ensureUploadedAudio();
       const usedSeconds = Math.max(0, 120 - recordSeconds);
       const session = await client.createSpeakingSession({
         question_id: question.id,
         transcript,
+        transcript_timestamps: transcription?.transcript_timestamps,
         duration_seconds: usedSeconds || 120,
-        audio_url: uploadedAudioUrl
+        audio_url: uploadedAudioUrl,
+        speech_rate_wpm: transcription?.speech_rate_wpm,
+        pause_count: transcription?.pause_count,
+        max_pause_ms: transcription?.max_pause_ms
       });
       setLatestFeedback(session.feedback);
       setQuestion(session.question);
+      setTranscription({
+        transcript: session.transcript,
+        transcript_timestamps: session.transcript_timestamps,
+        speech_rate_wpm: session.speech_rate_wpm,
+        pause_count: session.pause_count,
+        max_pause_ms: session.max_pause_ms
+      });
       await loadSpeakingSessions();
       antdMessage.success("口语训练记录已保存");
+    } catch {
+      antdMessage.error("口语反馈生成失败，请检查录音或转写文本");
     } finally {
       setLoading(false);
     }
@@ -238,9 +329,19 @@ export function SpeakingTraining() {
               rows={6}
               value={transcript}
               onChange={(event) => setTranscript(event.target.value)}
-              placeholder="第一版暂不自动语音识别。录完后把你的英文回答转写粘贴到这里，再让 AI 给反馈。"
+              placeholder="录音结束后点击自动转写。你也可以在这里手动修正转写文本。"
             />
-            <Button type="primary" onClick={submitSpeakingSession} loading={loading} disabled={!question}>提交并生成反馈</Button>
+            {transcription ? (
+              <Space wrap>
+                <Tag color="blue">语速 {transcription.speech_rate_wpm ?? "未知"} WPM</Tag>
+                <Tag color={transcription.pause_count >= 3 ? "orange" : "green"}>长停顿 {transcription.pause_count} 次</Tag>
+                <Tag>最长停顿 {Math.round(transcription.max_pause_ms / 1000)} 秒</Tag>
+              </Space>
+            ) : null}
+            <Space wrap>
+              <Button onClick={transcribeRecording} loading={loading} disabled={!audioBlob && !audioUrl}>自动转写并分析停顿</Button>
+              <Button type="primary" onClick={submitSpeakingSession} loading={loading} disabled={!question}>提交并生成反馈</Button>
+            </Space>
             {latestFeedback ? <div className="speakingFeedback">{latestFeedback}</div> : null}
           </Space>
         </Card>
@@ -256,6 +357,8 @@ export function SpeakingTraining() {
                     <Typography.Text strong>{item.question.title}</Typography.Text>
                     <Tag>{dayjs(item.created_at).format("MM-DD HH:mm")}</Tag>
                     <Tag>{item.duration_seconds} 秒</Tag>
+                    {item.speech_rate_wpm ? <Tag color="blue">{item.speech_rate_wpm} WPM</Tag> : null}
+                    {item.pause_count ? <Tag color="orange">停顿 {item.pause_count} 次</Tag> : null}
                     {item.issue_tags ? <Tag color="orange">{item.issue_tags}</Tag> : null}
                   </Space>
                   <Typography.Text type="secondary">{item.next_drill}</Typography.Text>

@@ -293,9 +293,26 @@ class SpeakingQuestionRead(BaseModel):
 
 class SpeakingSessionCreate(BaseModel):
     question_id: int
-    transcript: str
+    transcript: str = ""
+    transcript_timestamps: str = ""
     duration_seconds: int = Field(default=0, ge=0, le=1200)
     audio_url: str = ""
+    speech_rate_wpm: Optional[float] = None
+    pause_count: int = 0
+    max_pause_ms: int = 0
+
+
+class SpeakingTranscriptionRequest(BaseModel):
+    audio_url: str
+    duration_seconds: int = Field(default=0, ge=0, le=1200)
+
+
+class SpeakingTranscriptionRead(BaseModel):
+    transcript: str
+    transcript_timestamps: str
+    speech_rate_wpm: Optional[float]
+    pause_count: int
+    max_pause_ms: int
 
 
 class SpeakingSessionRead(BaseModel):
@@ -304,12 +321,16 @@ class SpeakingSessionRead(BaseModel):
     question_id: int
     audio_url: str
     transcript: str
+    transcript_timestamps: str
     duration_seconds: int
     feedback: str
     fluency_score: Optional[float]
     coherence_score: Optional[float]
     lexical_score: Optional[float]
     grammar_score: Optional[float]
+    speech_rate_wpm: Optional[float]
+    pause_count: int
+    max_pause_ms: int
     pronunciation_note: str
     issue_tags: str
     next_drill: str

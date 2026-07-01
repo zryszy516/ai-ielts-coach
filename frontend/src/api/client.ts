@@ -8,6 +8,7 @@ import type {
   ProgressAssessment,
   SpeakingQuestion,
   SpeakingSession,
+  SpeakingTranscription,
   StudyRecord,
   StudyTask,
   User,
@@ -70,10 +71,21 @@ export const client = {
     (await api.get<SpeakingQuestion>("/speaking/questions/recommend", { params: { part } })).data,
   uploadSpeakingAudio: async (file: Blob) => {
     const formData = new FormData();
-    formData.append("file", file, "speaking.webm");
+    formData.append("file", file, "speaking.wav");
     return (await api.post<{ audio_url: string }>("/speaking/audio", formData)).data;
   },
-  createSpeakingSession: async (payload: { question_id: number; transcript: string; duration_seconds: number; audio_url?: string }) =>
+  transcribeSpeakingAudio: async (payload: { audio_url: string; duration_seconds: number }) =>
+    (await api.post<SpeakingTranscription>("/speaking/audio/transcribe", payload)).data,
+  createSpeakingSession: async (payload: {
+    question_id: number;
+    transcript: string;
+    transcript_timestamps?: string;
+    duration_seconds: number;
+    audio_url?: string;
+    speech_rate_wpm?: number | null;
+    pause_count?: number;
+    max_pause_ms?: number;
+  }) =>
     (await api.post<SpeakingSession>("/speaking/sessions", payload)).data,
   getSpeakingSessions: async (params?: { question_id?: number }) =>
     (await api.get<SpeakingSession[]>("/speaking/sessions", { params })).data,

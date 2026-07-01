@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     llm_api_key: Optional[str] = None
     llm_model: str = "qwen-plus"
     llm_temperature: float = 0.25
+    stt_model: str = "paraformer-realtime-v2"
+    stt_sample_rate: int = 16000
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
