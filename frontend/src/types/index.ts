@@ -161,6 +161,15 @@ export type SpeakingQuestionPage = {
   page_size: number;
 };
 
+export type SpeakingQuestionPreviewItem = {
+  part: string;
+  topic: string;
+  title: string;
+  prompt: string;
+  cue_points: string;
+  source_title: string;
+};
+
 export type SpeakingSession = {
   id: number;
   user_id: number;

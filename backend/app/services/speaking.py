@@ -118,11 +118,24 @@ def slice_speaking_questions(content: str, source_title: str) -> list[dict[str, 
 
 def import_speaking_questions(db: Session, user: User, source_title: str, content: str) -> list[SpeakingQuestion]:
     payloads = slice_speaking_questions(content, source_title)
+    return create_speaking_questions_from_payloads(db, user, payloads)
+
+
+def create_speaking_questions_from_payloads(db: Session, user: User, payloads: list[dict[str, str]]) -> list[SpeakingQuestion]:
     created = []
     for payload in payloads:
-        if _question_exists(db, user, payload["prompt"]):
+        prompt = payload.get("prompt", "").strip()
+        if not prompt or _question_exists(db, user, prompt):
             continue
-        question = SpeakingQuestion(user_id=user.id, **payload)
+        data = {
+            "part": payload.get("part") or "Part 2",
+            "topic": payload.get("topic") or "未分类",
+            "title": payload.get("title") or _title_from_prompt(prompt),
+            "prompt": prompt,
+            "cue_points": payload.get("cue_points") or "",
+            "source_title": payload.get("source_title") or "口语题库",
+        }
+        question = SpeakingQuestion(user_id=user.id, **data)
         db.add(question)
         created.append(question)
     db.commit()

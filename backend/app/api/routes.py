@@ -45,7 +45,10 @@ from app.schemas.schemas import (
     ProgressAssessmentApply,
     ProgressAssessmentRead,
     SpeakingQuestionImport,
+    SpeakingQuestionImportPreview,
     SpeakingQuestionPageRead,
+    SpeakingQuestionPreviewItem,
+    SpeakingQuestionPreviewRequest,
     SpeakingQuestionRead,
     SpeakingSessionCreate,
     SpeakingSessionRead,
@@ -71,7 +74,13 @@ from app.services.coach import generate_daily_suggestion, generate_fast_daily_su
 from app.services.learning_logs import create_learning_log, extract_learning_log
 from app.services.materials import create_material
 from app.services.planner import generate_daily_tasks
-from app.services.speaking import create_speaking_session, import_speaking_questions, recommend_speaking_question
+from app.services.speaking import (
+    create_speaking_questions_from_payloads,
+    create_speaking_session,
+    import_speaking_questions,
+    recommend_speaking_question,
+    slice_speaking_questions,
+)
 from app.services.stt import STTError, transcribe_with_timestamps
 from app.services.vocabulary import add_difficult_word, add_vocabulary_count, get_vocabulary_overview
 from app.services.writing import correct_writing
@@ -580,6 +589,22 @@ def import_speaking_question_bank(payload: SpeakingQuestionImport, db: Session =
         raise HTTPException(status_code=400, detail="口语题库内容不能为空")
     user = get_default_user(db)
     return import_speaking_questions(db, user, payload.source_title, payload.content)
+
+
+@router.post("/speaking/questions/preview", response_model=list[SpeakingQuestionPreviewItem])
+def preview_speaking_question_bank(payload: SpeakingQuestionPreviewRequest):
+    if not payload.content.strip():
+        raise HTTPException(status_code=400, detail="口语题库内容不能为空")
+    return slice_speaking_questions(payload.content, payload.source_title)
+
+
+@router.post("/speaking/questions/import-preview", response_model=list[SpeakingQuestionRead])
+def import_speaking_question_preview(payload: SpeakingQuestionImportPreview, db: Session = Depends(get_db)):
+    cleaned = [item.model_dump() for item in payload.questions if item.prompt.strip()]
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="没有可导入的口语题")
+    user = get_default_user(db)
+    return create_speaking_questions_from_payloads(db, user, cleaned)
 
 
 @router.get("/speaking/questions", response_model=SpeakingQuestionPageRead)

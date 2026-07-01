@@ -1,9 +1,9 @@
-import { Button, Card, Empty, Input, List, Modal, Segmented, Space, Statistic, Tabs, Tag, Typography, message as antdMessage } from "antd";
+import { Button, Card, Empty, Input, List, Modal, Select, Segmented, Space, Statistic, Tabs, Tag, Typography, message as antdMessage } from "antd";
 import dayjs from "dayjs";
 import { ImagePlus, Mic, Play, Square, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { client } from "../api/client";
-import type { SpeakingQuestion, SpeakingSession, SpeakingTranscription } from "../types";
+import type { SpeakingQuestion, SpeakingQuestionPreviewItem, SpeakingSession, SpeakingTranscription } from "../types";
 
 type SpeakingPhase = "idle" | "prep" | "recording" | "review";
 
@@ -19,6 +19,8 @@ export function SpeakingTraining() {
   const [selectedPart, setSelectedPart] = useState<string>("全部");
   const [sourceTitle, setSourceTitle] = useState("近期雅思口语题库");
   const [questionBankText, setQuestionBankText] = useState("");
+  const [previewItems, setPreviewItems] = useState<SpeakingQuestionPreviewItem[]>([]);
+  const [importStep, setImportStep] = useState<"paste" | "preview">("paste");
   const [speakingPhase, setSpeakingPhase] = useState<SpeakingPhase>("idle");
   const [prepSeconds, setPrepSeconds] = useState(60);
   const [recordSeconds, setRecordSeconds] = useState(120);
@@ -108,18 +110,41 @@ export function SpeakingTraining() {
   };
 
   const importQuestions = async () => {
-    if (!questionBankText.trim()) return;
+    if (!previewItems.length) return;
     setLoading(true);
     try {
-      const created = await client.importSpeakingQuestions({ source_title: sourceTitle, content: questionBankText });
+      const created = await client.importSpeakingQuestionPreview(previewItems);
       antdMessage.success(`已导入 ${created.length} 道新题`);
       setQuestionBankText("");
+      setPreviewItems([]);
+      setImportStep("paste");
       setImportOpen(false);
       await loadQuestions(1, questionPageSize);
       await recommendQuestion();
     } finally {
       setLoading(false);
     }
+  };
+
+  const previewQuestions = async () => {
+    if (!questionBankText.trim()) return;
+    setLoading(true);
+    try {
+      const items = await client.previewSpeakingQuestions({ source_title: sourceTitle, content: questionBankText });
+      setPreviewItems(items);
+      setImportStep("preview");
+      if (!items.length) antdMessage.warning("没有识别出口语题，请检查文本格式");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const updatePreviewItem = (index: number, patch: Partial<SpeakingQuestionPreviewItem>) => {
+    setPreviewItems((current) => current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)));
+  };
+
+  const removePreviewItem = (index: number) => {
+    setPreviewItems((current) => current.filter((_, itemIndex) => itemIndex !== index));
   };
 
   const startSpeakingPractice = async () => {
@@ -476,20 +501,79 @@ export function SpeakingTraining() {
       <Modal
         title="导入口语题库"
         open={importOpen}
-        onOk={importQuestions}
-        onCancel={() => setImportOpen(false)}
+        okText={importStep === "paste" ? "生成预览" : "确认导入"}
+        onOk={importStep === "paste" ? previewQuestions : importQuestions}
+        onCancel={() => {
+          setImportOpen(false);
+          setImportStep("paste");
+          setPreviewItems([]);
+        }}
         confirmLoading={loading}
-        width={760}
+        width={920}
       >
-        <Space direction="vertical" className="wide">
-          <Input value={sourceTitle} onChange={(event) => setSourceTitle(event.target.value)} placeholder="资料名称" />
-          <Input.TextArea
-            rows={14}
-            value={questionBankText}
-            onChange={(event) => setQuestionBankText(event.target.value)}
-            placeholder={"粘贴近几个月口语题库。支持 Part 1/2/3、Topic、Describe...、You should say... 等常见格式。"}
-          />
-        </Space>
+        {importStep === "paste" ? (
+          <Space direction="vertical" className="wide">
+            <Input value={sourceTitle} onChange={(event) => setSourceTitle(event.target.value)} placeholder="资料名称" />
+            <Input.TextArea
+              rows={14}
+              value={questionBankText}
+              onChange={(event) => setQuestionBankText(event.target.value)}
+              placeholder={"粘贴近几个月口语题库。支持 Part 1/2/3、Topic、Describe...、You should say... 等常见格式。"}
+            />
+          </Space>
+        ) : (
+          <Space direction="vertical" className="wide">
+            <Space>
+              <Button onClick={() => setImportStep("paste")}>返回修改原文</Button>
+              <Typography.Text type="secondary">请确认系统切分结果；Part、Topic、题目和提示点都可以直接修改。</Typography.Text>
+            </Space>
+            <List
+              dataSource={previewItems}
+              locale={{ emptyText: "暂无可导入题目" }}
+              renderItem={(item, index) => (
+                <List.Item
+                  actions={[
+                    <Button danger type="link" onClick={() => removePreviewItem(index)} key="remove">移除</Button>
+                  ]}
+                >
+                  <Space direction="vertical" className="wide">
+                    <Space wrap>
+                      <Select
+                        value={item.part}
+                        onChange={(value) => updatePreviewItem(index, { part: value })}
+                        options={["Part 1", "Part 2", "Part 3"].map((value) => ({ label: value, value }))}
+                        style={{ width: 110 }}
+                      />
+                      <Input
+                        value={item.topic}
+                        onChange={(event) => updatePreviewItem(index, { topic: event.target.value })}
+                        placeholder="Topic"
+                        style={{ width: 180 }}
+                      />
+                      <Input
+                        value={item.source_title}
+                        onChange={(event) => updatePreviewItem(index, { source_title: event.target.value })}
+                        placeholder="来源"
+                        style={{ width: 180 }}
+                      />
+                    </Space>
+                    <Input
+                      value={item.prompt}
+                      onChange={(event) => updatePreviewItem(index, { prompt: event.target.value, title: event.target.value.slice(0, 120) })}
+                      placeholder="题目"
+                    />
+                    <Input.TextArea
+                      rows={3}
+                      value={item.cue_points}
+                      onChange={(event) => updatePreviewItem(index, { cue_points: event.target.value })}
+                      placeholder="Part 2 提示点，可为空"
+                    />
+                  </Space>
+                </List.Item>
+              )}
+            />
+          </Space>
+        )}
       </Modal>
       <Modal
         title="口语题目详情"

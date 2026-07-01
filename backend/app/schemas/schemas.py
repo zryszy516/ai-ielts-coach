@@ -274,6 +274,23 @@ class SpeakingQuestionImport(BaseModel):
     content: str
 
 
+class SpeakingQuestionPreviewItem(BaseModel):
+    part: str = "Part 2"
+    topic: str = "未分类"
+    title: str = ""
+    prompt: str
+    cue_points: str = ""
+    source_title: str = "口语题库"
+
+
+class SpeakingQuestionPreviewRequest(SpeakingQuestionImport):
+    pass
+
+
+class SpeakingQuestionImportPreview(BaseModel):
+    questions: List[SpeakingQuestionPreviewItem]
+
+
 class SpeakingQuestionRead(BaseModel):
     id: int
     user_id: int
