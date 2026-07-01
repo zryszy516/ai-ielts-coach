@@ -253,6 +253,51 @@ def focus_payload(db: Session, user: User, focus: DailyFocusSession) -> dict:
     }
 
 
+def ensure_daily_focus_learning_log(db: Session, user: User, focus: DailyFocusSession) -> None:
+    day_start = datetime.combine(focus.focus_date, datetime.min.time())
+    day_end = datetime.combine(focus.focus_date, datetime.max.time())
+    already_logged = (
+        db.query(LearningLog)
+        .filter(
+            LearningLog.user_id == user.id,
+            LearningLog.source == "daily_focus",
+            LearningLog.created_at >= day_start,
+            LearningLog.created_at <= day_end,
+        )
+        .first()
+    )
+    if already_logged:
+        return
+
+    speaking_practice_logged = (
+        db.query(LearningLog)
+        .filter(
+            LearningLog.user_id == user.id,
+            LearningLog.module == focus.module,
+            LearningLog.source == "speaking_practice",
+            LearningLog.created_at >= day_start,
+            LearningLog.created_at <= day_end,
+        )
+        .first()
+    )
+    if speaking_practice_logged:
+        return
+
+    db.add(
+        LearningLog(
+            user_id=user.id,
+            title=f"今日任务：{focus.title}",
+            module=focus.module,
+            actual_minutes=focus.planned_minutes,
+            reflection="完成今日最小学习闭环。",
+            issues="",
+            raw_note=f"系统自动记录：{focus.focus_date} 完成 {focus.title}",
+            ai_feedback="今天已经完成最小学习任务。下一次优先保持启动，不追求一次学很多。",
+            source="daily_focus",
+        )
+    )
+
+
 @router.get("/dashboard", response_model=DashboardRead)
 def dashboard(db: Session = Depends(get_db)):
     user = get_default_user(db)
@@ -306,6 +351,7 @@ def complete_today_focus(db: Session = Depends(get_db)):
     focus = get_or_create_daily_focus(db, user)
     focus.status = "completed"
     focus.completed_at = datetime.now()
+    ensure_daily_focus_learning_log(db, user, focus)
     db.commit()
     db.refresh(focus)
     return focus_payload(db, user, focus)
