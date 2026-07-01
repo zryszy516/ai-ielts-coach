@@ -159,6 +159,11 @@ export function SpeakingTraining() {
 
   const startSpeakingPractice = async () => {
     let trainingQuestion = question;
+    if (trainingQuestion?.part === "Part 3") {
+      trainingQuestion = undefined;
+      setQuestion(undefined);
+      antdMessage.info("Part 3 会作为 Part 2 延伸题保留，不单独抽题训练");
+    }
     if (!trainingQuestion) {
       setLoading(true);
       try {
@@ -361,13 +366,13 @@ export function SpeakingTraining() {
       <div className="pageTitleRow">
         <div>
           <Typography.Title level={2}>口语训练</Typography.Title>
-          <Typography.Text type="secondary">导入口语题库后，系统会按当前 Part 范围优先抽取未练或练得少的题进行训练。</Typography.Text>
+          <Typography.Text type="secondary">导入口语题库后，系统会从 Part 1 / Part 2 里优先抽取未练或练得少的题；Part 3 作为 Part 2 延伸题保留。</Typography.Text>
         </div>
         <Space>
           <Segmented
             value={selectedPart}
             onChange={(value) => setSelectedPart(value as string)}
-            options={["全部", "Part 1", "Part 2", "Part 3"]}
+            options={["全部", "Part 1", "Part 2"]}
           />
           <Button icon={<ImagePlus size={16} />} onClick={() => setImportOpen(true)}>导入口语题库</Button>
         </Space>
@@ -466,7 +471,14 @@ export function SpeakingTraining() {
                     <List.Item
                       actions={[
                         <Button type="link" onClick={() => setQuestionDetail(item)} key="detail">查看</Button>,
-                        <Button type="link" onClick={() => { setQuestion(item); speakQuestion(item); }} key="practice">练这题</Button>
+                        <Button
+                          type="link"
+                          disabled={item.part === "Part 3"}
+                          onClick={() => { setQuestion(item); speakQuestion(item); }}
+                          key="practice"
+                        >
+                          {item.part === "Part 3" ? "延伸题" : "练这题"}
+                        </Button>
                       ]}
                     >
                       <Space direction="vertical" className="wide">

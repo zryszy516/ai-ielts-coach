@@ -146,8 +146,12 @@ def create_speaking_questions_from_payloads(db: Session, user: User, payloads: l
 
 def recommend_speaking_question(db: Session, user: User, part: Optional[str] = None) -> Optional[SpeakingQuestion]:
     query = db.query(SpeakingQuestion).filter(SpeakingQuestion.user_id == user.id)
+    if part == "Part 3":
+        return None
     if part:
         query = query.filter(SpeakingQuestion.part == part)
+    else:
+        query = query.filter(SpeakingQuestion.part.in_(["Part 1", "Part 2"]))
     return (
         query.order_by(
             SpeakingQuestion.practice_count.asc(),
