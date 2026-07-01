@@ -291,6 +291,13 @@ class SpeakingQuestionRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class SpeakingQuestionPageRead(BaseModel):
+    items: List[SpeakingQuestionRead]
+    total: int
+    page: int
+    page_size: int
+
+
 class SpeakingSessionCreate(BaseModel):
     question_id: int
     transcript: str = ""

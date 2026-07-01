@@ -45,6 +45,7 @@ from app.schemas.schemas import (
     ProgressAssessmentApply,
     ProgressAssessmentRead,
     SpeakingQuestionImport,
+    SpeakingQuestionPageRead,
     SpeakingQuestionRead,
     SpeakingSessionCreate,
     SpeakingSessionRead,
@@ -581,10 +582,12 @@ def import_speaking_question_bank(payload: SpeakingQuestionImport, db: Session =
     return import_speaking_questions(db, user, payload.source_title, payload.content)
 
 
-@router.get("/speaking/questions", response_model=list[SpeakingQuestionRead])
+@router.get("/speaking/questions", response_model=SpeakingQuestionPageRead)
 def list_speaking_questions(
     part: Optional[str] = None,
     status: Optional[str] = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     user = get_default_user(db)
@@ -593,7 +596,14 @@ def list_speaking_questions(
         query = query.filter(SpeakingQuestion.part == part)
     if status:
         query = query.filter(SpeakingQuestion.status == status)
-    return query.order_by(SpeakingQuestion.practice_count.asc(), SpeakingQuestion.created_at.desc()).all()
+    total = query.count()
+    items = (
+        query.order_by(SpeakingQuestion.practice_count.asc(), SpeakingQuestion.created_at.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
 @router.get("/speaking/questions/recommend", response_model=SpeakingQuestionRead)

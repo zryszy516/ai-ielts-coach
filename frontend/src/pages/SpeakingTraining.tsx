@@ -10,6 +10,9 @@ type SpeakingPhase = "idle" | "prep" | "recording" | "review";
 export function SpeakingTraining() {
   const [question, setQuestion] = useState<SpeakingQuestion>();
   const [questions, setQuestions] = useState<SpeakingQuestion[]>([]);
+  const [questionTotal, setQuestionTotal] = useState(0);
+  const [questionPage, setQuestionPage] = useState(1);
+  const [questionPageSize, setQuestionPageSize] = useState(10);
   const [speakingSessions, setSpeakingSessions] = useState<SpeakingSession[]>([]);
   const [importOpen, setImportOpen] = useState(false);
   const [questionDetail, setQuestionDetail] = useState<SpeakingQuestion>();
@@ -34,7 +37,15 @@ export function SpeakingTraining() {
   const canInterrupt = speakingPhase !== "idle" || Boolean(audioBlob) || Boolean(transcript);
 
   const loadSpeakingSessions = () => client.getSpeakingSessions().then(setSpeakingSessions);
-  const loadQuestions = () => client.getSpeakingQuestions(activePart ? { part: activePart } : undefined).then(setQuestions);
+  const loadQuestions = (page = questionPage, pageSize = questionPageSize) =>
+    client
+      .getSpeakingQuestions({ ...(activePart ? { part: activePart } : {}), page, page_size: pageSize })
+      .then((result) => {
+        setQuestions(result.items);
+        setQuestionTotal(result.total);
+        setQuestionPage(result.page);
+        setQuestionPageSize(result.page_size);
+      });
 
   useEffect(() => {
     loadSpeakingSessions();
@@ -42,7 +53,7 @@ export function SpeakingTraining() {
   }, []);
 
   useEffect(() => {
-    loadQuestions();
+    loadQuestions(1, questionPageSize);
   }, [selectedPart]);
 
   useEffect(() => {
@@ -104,7 +115,7 @@ export function SpeakingTraining() {
       antdMessage.success(`已导入 ${created.length} 道新题`);
       setQuestionBankText("");
       setImportOpen(false);
-      await loadQuestions();
+      await loadQuestions(1, questionPageSize);
       await recommendQuestion();
     } finally {
       setLoading(false);
@@ -295,7 +306,7 @@ export function SpeakingTraining() {
         max_pause_ms: session.max_pause_ms
       });
       await loadSpeakingSessions();
-      await loadQuestions();
+      await loadQuestions(questionPage, questionPageSize);
       antdMessage.success("口语训练记录已保存");
     } catch {
       antdMessage.error("口语反馈生成失败，请检查录音或转写文本");
@@ -396,11 +407,20 @@ export function SpeakingTraining() {
           items={[
             {
               key: "questions",
-              label: `题库 ${questions.length}`,
+              label: `题库 ${questionTotal}`,
               children: (
                 <List
                   dataSource={questions}
                   locale={{ emptyText: "暂无题目，先导入口语题库" }}
+                  pagination={{
+                    current: questionPage,
+                    pageSize: questionPageSize,
+                    total: questionTotal,
+                    showSizeChanger: true,
+                    pageSizeOptions: [10, 20, 50],
+                    showTotal: (total) => `共 ${total} 道题`,
+                    onChange: (page, pageSize) => loadQuestions(page, pageSize)
+                  }}
                   renderItem={(item) => (
                     <List.Item
                       actions={[

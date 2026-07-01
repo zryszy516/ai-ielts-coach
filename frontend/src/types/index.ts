@@ -154,6 +154,13 @@ export type SpeakingQuestion = {
   created_at: string;
 };
 
+export type SpeakingQuestionPage = {
+  items: SpeakingQuestion[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
 export type SpeakingSession = {
   id: number;
   user_id: number;

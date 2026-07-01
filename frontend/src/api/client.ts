@@ -7,6 +7,7 @@ import type {
   LearningMaterial,
   ProgressAssessment,
   SpeakingQuestion,
+  SpeakingQuestionPage,
   SpeakingSession,
   SpeakingTranscription,
   StudyRecord,
@@ -65,8 +66,8 @@ export const client = {
   getCoachMessageDates: async () => (await api.get<string[]>("/coach/messages/dates")).data,
   importSpeakingQuestions: async (payload: { source_title: string; content: string }) =>
     (await api.post<SpeakingQuestion[]>("/speaking/questions/import", payload)).data,
-  getSpeakingQuestions: async (params?: { part?: string; status?: string }) =>
-    (await api.get<SpeakingQuestion[]>("/speaking/questions", { params })).data,
+  getSpeakingQuestions: async (params?: { part?: string; status?: string; page?: number; page_size?: number }) =>
+    (await api.get<SpeakingQuestionPage>("/speaking/questions", { params })).data,
   recommendSpeakingQuestion: async (part?: string) =>
     (await api.get<SpeakingQuestion>("/speaking/questions/recommend", { params: part ? { part } : undefined })).data,
   uploadSpeakingAudio: async (file: Blob) => {
