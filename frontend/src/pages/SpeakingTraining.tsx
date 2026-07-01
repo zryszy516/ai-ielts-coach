@@ -1,6 +1,6 @@
-import { Button, Card, Empty, Input, List, Modal, Space, Statistic, Tag, Typography, message as antdMessage } from "antd";
+import { Button, Card, Empty, Input, List, Modal, Segmented, Space, Statistic, Tag, Typography, message as antdMessage } from "antd";
 import dayjs from "dayjs";
-import { ImagePlus, Mic, Play, Square, Volume2 } from "lucide-react";
+import { ImagePlus, Mic, Play, Square, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { client } from "../api/client";
 import type { SpeakingQuestion, SpeakingSession, SpeakingTranscription } from "../types";
@@ -9,8 +9,11 @@ type SpeakingPhase = "idle" | "prep" | "recording" | "review";
 
 export function SpeakingTraining() {
   const [question, setQuestion] = useState<SpeakingQuestion>();
+  const [questions, setQuestions] = useState<SpeakingQuestion[]>([]);
   const [speakingSessions, setSpeakingSessions] = useState<SpeakingSession[]>([]);
   const [importOpen, setImportOpen] = useState(false);
+  const [questionDetail, setQuestionDetail] = useState<SpeakingQuestion>();
+  const [selectedPart, setSelectedPart] = useState<string>("全部");
   const [sourceTitle, setSourceTitle] = useState("近期雅思口语题库");
   const [questionBankText, setQuestionBankText] = useState("");
   const [speakingPhase, setSpeakingPhase] = useState<SpeakingPhase>("idle");
@@ -27,11 +30,20 @@ export function SpeakingTraining() {
   const streamRef = useRef<MediaStream | null>(null);
   const audioBuffersRef = useRef<Float32Array[]>([]);
 
+  const activePart = selectedPart === "全部" ? undefined : selectedPart;
+  const canInterrupt = speakingPhase !== "idle" || Boolean(audioBlob) || Boolean(transcript);
+
   const loadSpeakingSessions = () => client.getSpeakingSessions().then(setSpeakingSessions);
+  const loadQuestions = () => client.getSpeakingQuestions(activePart ? { part: activePart } : undefined).then(setQuestions);
 
   useEffect(() => {
     loadSpeakingSessions();
+    loadQuestions();
   }, []);
+
+  useEffect(() => {
+    loadQuestions();
+  }, [selectedPart]);
 
   useEffect(() => {
     if (speakingPhase === "prep" && prepSeconds > 0) {
@@ -67,7 +79,7 @@ export function SpeakingTraining() {
   const recommendQuestion = async () => {
     setLoading(true);
     try {
-      const next = await client.recommendSpeakingQuestion("Part 2");
+      const next = await client.recommendSpeakingQuestion(activePart);
       setQuestion(next);
       setLatestFeedback("");
       setTranscript("");
@@ -92,6 +104,7 @@ export function SpeakingTraining() {
       antdMessage.success(`已导入 ${created.length} 道新题`);
       setQuestionBankText("");
       setImportOpen(false);
+      await loadQuestions();
       await recommendQuestion();
     } finally {
       setLoading(false);
@@ -103,7 +116,7 @@ export function SpeakingTraining() {
     if (!trainingQuestion) {
       setLoading(true);
       try {
-        trainingQuestion = await client.recommendSpeakingQuestion("Part 2");
+        trainingQuestion = await client.recommendSpeakingQuestion(activePart);
         setQuestion(trainingQuestion);
       } catch {
         antdMessage.warning("暂无口语题，请先导入口语题库");
@@ -204,6 +217,26 @@ export function SpeakingTraining() {
     setSpeakingPhase("review");
   };
 
+  const interruptPractice = () => {
+    window.speechSynthesis?.cancel();
+    processorRef.current?.disconnect();
+    processorRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    audioContextRef.current?.close();
+    audioContextRef.current = null;
+    audioBuffersRef.current = [];
+    setPrepSeconds(60);
+    setRecordSeconds(120);
+    setTranscript("");
+    setAudioBlob(undefined);
+    setAudioUrl("");
+    setTranscription(undefined);
+    setLatestFeedback("");
+    setSpeakingPhase("idle");
+    antdMessage.info("已中断本次训练，未保存记录");
+  };
+
   const ensureUploadedAudio = async () => {
     if (audioUrl) return audioUrl;
     if (!audioBlob) return "";
@@ -262,6 +295,7 @@ export function SpeakingTraining() {
         max_pause_ms: session.max_pause_ms
       });
       await loadSpeakingSessions();
+      await loadQuestions();
       antdMessage.success("口语训练记录已保存");
     } catch {
       antdMessage.error("口语反馈生成失败，请检查录音或转写文本");
@@ -277,7 +311,14 @@ export function SpeakingTraining() {
           <Typography.Title level={2}>口语训练</Typography.Title>
           <Typography.Text type="secondary">导入口语题库后，系统会随机优先抽取未练或练得少的 Part 2 题进行训练。</Typography.Text>
         </div>
-        <Button icon={<ImagePlus size={16} />} onClick={() => setImportOpen(true)}>导入口语题库</Button>
+        <Space>
+          <Segmented
+            value={selectedPart}
+            onChange={(value) => setSelectedPart(value as string)}
+            options={["全部", "Part 1", "Part 2", "Part 3"]}
+          />
+          <Button icon={<ImagePlus size={16} />} onClick={() => setImportOpen(true)}>导入口语题库</Button>
+        </Space>
       </div>
 
       <div className="speakingTrainer">
@@ -307,6 +348,7 @@ export function SpeakingTraining() {
                       {speakingPhase === "prep" ? "准备中" : speakingPhase === "recording" ? "录音中" : "等待反馈"}
                     </Tag>
                     <Button icon={<Square size={16} />} onClick={stopRecording} disabled={speakingPhase !== "recording"}>结束录音</Button>
+                    <Button danger icon={<X size={16} />} onClick={interruptPractice} disabled={!canInterrupt}>中断本次训练</Button>
                   </Space>
                 ) : null}
               </div>
@@ -344,6 +386,33 @@ export function SpeakingTraining() {
             </Space>
             {latestFeedback ? <div className="speakingFeedback">{latestFeedback}</div> : null}
           </Space>
+        </Card>
+
+        <Card title="已导入口语题库">
+          <List
+            dataSource={questions}
+            locale={{ emptyText: "暂无题目，先导入口语题库" }}
+            renderItem={(item) => (
+              <List.Item
+                actions={[
+                  <Button type="link" onClick={() => setQuestionDetail(item)} key="detail">查看</Button>,
+                  <Button type="link" onClick={() => { setQuestion(item); speakQuestion(item); }} key="practice">练这题</Button>
+                ]}
+              >
+                <Space direction="vertical" className="wide">
+                  <Space wrap>
+                    <Typography.Text strong>{item.title}</Typography.Text>
+                    <Tag color="blue">{item.part}</Tag>
+                    <Tag>{item.topic}</Tag>
+                    <Tag color={item.status === "practiced" ? "green" : "default"}>{item.practice_count ? `已练 ${item.practice_count} 次` : "未练"}</Tag>
+                  </Space>
+                  <Typography.Text type="secondary">
+                    {item.source_title || "未标注来源"}{item.last_practiced_at ? ` · 上次练习 ${dayjs(item.last_practiced_at).format("MM-DD HH:mm")}` : ""}
+                  </Typography.Text>
+                </Space>
+              </List.Item>
+            )}
+          />
         </Card>
 
         <Card title="口语训练记录">
@@ -386,6 +455,25 @@ export function SpeakingTraining() {
             placeholder={"粘贴近几个月口语题库。支持 Part 1/2/3、Topic、Describe...、You should say... 等常见格式。"}
           />
         </Space>
+      </Modal>
+      <Modal
+        title="口语题目详情"
+        open={Boolean(questionDetail)}
+        onCancel={() => setQuestionDetail(undefined)}
+        footer={null}
+      >
+        {questionDetail ? (
+          <Space direction="vertical" className="wide">
+            <Space wrap>
+              <Tag color="blue">{questionDetail.part}</Tag>
+              <Tag>{questionDetail.topic}</Tag>
+              <Tag>{questionDetail.practice_count ? `已练 ${questionDetail.practice_count} 次` : "未练"}</Tag>
+            </Space>
+            <Typography.Title level={4}>{questionDetail.prompt}</Typography.Title>
+            {questionDetail.cue_points ? <Typography.Paragraph className="speakingFeedback">{questionDetail.cue_points}</Typography.Paragraph> : null}
+            <Typography.Text type="secondary">来源：{questionDetail.source_title || "未标注"}</Typography.Text>
+          </Space>
+        ) : null}
       </Modal>
     </Space>
   );

@@ -2,6 +2,7 @@ import re
 from datetime import datetime
 from typing import Optional
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.entities import LearningLog, SpeakingPracticeSession, SpeakingQuestion, User
@@ -130,7 +131,7 @@ def import_speaking_questions(db: Session, user: User, source_title: str, conten
     return created
 
 
-def recommend_speaking_question(db: Session, user: User, part: Optional[str] = "Part 2") -> Optional[SpeakingQuestion]:
+def recommend_speaking_question(db: Session, user: User, part: Optional[str] = None) -> Optional[SpeakingQuestion]:
     query = db.query(SpeakingQuestion).filter(SpeakingQuestion.user_id == user.id)
     if part:
         query = query.filter(SpeakingQuestion.part == part)
@@ -138,7 +139,7 @@ def recommend_speaking_question(db: Session, user: User, part: Optional[str] = "
         query.order_by(
             SpeakingQuestion.practice_count.asc(),
             SpeakingQuestion.last_practiced_at.asc().nullsfirst(),
-            SpeakingQuestion.created_at.desc(),
+            func.random(),
         )
         .first()
     )

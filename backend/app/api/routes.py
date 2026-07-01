@@ -597,7 +597,7 @@ def list_speaking_questions(
 
 
 @router.get("/speaking/questions/recommend", response_model=SpeakingQuestionRead)
-def recommend_speaking_training_question(part: str = "Part 2", db: Session = Depends(get_db)):
+def recommend_speaking_training_question(part: Optional[str] = None, db: Session = Depends(get_db)):
     user = get_default_user(db)
     question = recommend_speaking_question(db, user, part)
     if not question:

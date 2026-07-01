@@ -67,8 +67,8 @@ export const client = {
     (await api.post<SpeakingQuestion[]>("/speaking/questions/import", payload)).data,
   getSpeakingQuestions: async (params?: { part?: string; status?: string }) =>
     (await api.get<SpeakingQuestion[]>("/speaking/questions", { params })).data,
-  recommendSpeakingQuestion: async (part = "Part 2") =>
-    (await api.get<SpeakingQuestion>("/speaking/questions/recommend", { params: { part } })).data,
+  recommendSpeakingQuestion: async (part?: string) =>
+    (await api.get<SpeakingQuestion>("/speaking/questions/recommend", { params: part ? { part } : undefined })).data,
   uploadSpeakingAudio: async (file: Blob) => {
     const formData = new FormData();
     formData.append("file", file, "speaking.wav");
