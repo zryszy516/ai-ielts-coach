@@ -1,0 +1,218 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f6f7f4;
+  color: #1f2933;
+}
+
+.shell {
+  min-height: 100vh;
+}
+
+.sider {
+  background: #193236 !important;
+}
+
+.brand {
+  min-height: 92px;
+  padding: 22px 20px 14px;
+  color: #dfe9e4;
+}
+
+.brand h4 {
+  margin: 0 0 4px !important;
+  color: #ffffff !important;
+}
+
+.brand span {
+  font-size: 13px;
+  color: #b9c7c1;
+}
+
+.topbar {
+  height: 56px;
+  padding: 0 24px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+  color: #475569;
+}
+
+.content {
+  padding: 24px;
+}
+
+.page {
+  width: 100%;
+}
+
+.pageTitleRow,
+.taskHeader {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.wide {
+  width: 100%;
+}
+
+.tagRow {
+  margin-top: 18px;
+}
+
+.taskCard p {
+  margin-top: 18px;
+}
+
+.materialPreview {
+  display: -webkit-box;
+  margin-top: 18px;
+  overflow: hidden;
+  color: #475569;
+  line-height: 1.7;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+}
+
+.essayPreview {
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.writingImage {
+  max-height: 360px;
+  object-fit: contain;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.compactText {
+  display: inline-block;
+  max-width: 420px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vocabCard {
+  min-height: 230px;
+}
+
+.vocabCard .ant-card-body {
+  min-height: 160px;
+}
+
+.recordDateCell {
+  width: 24px;
+  height: 24px;
+  margin: 0 auto;
+  border-radius: 4px;
+  line-height: 24px;
+  text-align: center;
+}
+
+.recordDateCell.available {
+  color: #111827;
+  font-weight: 700;
+}
+
+.recordDateCell.unavailable {
+  color: #cbd5e1;
+}
+
+.coachPage {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 104px);
+  min-height: 560px;
+  gap: 16px;
+  overflow: hidden;
+}
+
+.coachPage .pageTitleRow {
+  flex: 0 0 auto;
+}
+
+.chatPanel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chatPanel .ant-card-body {
+  height: 100%;
+  overflow-y: auto;
+  padding-right: 18px;
+}
+
+.chatLines {
+  width: 100%;
+  min-height: 100%;
+}
+
+.bubble {
+  max-width: min(760px, 86%);
+  padding: 12px 14px;
+  border-radius: 8px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.bubble.user {
+  margin-left: auto;
+  background: #1d5c63;
+  color: #ffffff;
+}
+
+.bubble.coach {
+  background: #eef3ef;
+  color: #24312f;
+}
+
+.coachInputBar {
+  flex: 0 0 auto;
+  padding-top: 2px;
+}
+
+.coachAttachmentBar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 720px) {
+  .content {
+    padding: 16px;
+  }
+
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .pageTitleRow,
+  .taskHeader {
+    flex-direction: column;
+  }
+
+  .coachPage {
+    height: calc(100vh - 88px);
+    min-height: 520px;
+  }
+}
