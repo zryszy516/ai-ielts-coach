@@ -8,6 +8,11 @@ import type { SpeakingQuestion, SpeakingQuestionPreviewItem, SpeakingSession, Sp
 
 type SpeakingPhase = "idle" | "prep" | "recording" | "review";
 
+const getSpeakingTiming = (item?: SpeakingQuestion) => {
+  if (item?.part === "Part 2") return { prepSeconds: 60, recordSeconds: 120 };
+  return { prepSeconds: 0, recordSeconds: 45 };
+};
+
 export function SpeakingTraining() {
   const [question, setQuestion] = useState<SpeakingQuestion>();
   const [questions, setQuestions] = useState<SpeakingQuestion[]>([]);
@@ -23,8 +28,8 @@ export function SpeakingTraining() {
   const [previewItems, setPreviewItems] = useState<SpeakingQuestionPreviewItem[]>([]);
   const [importStep, setImportStep] = useState<"paste" | "preview">("paste");
   const [speakingPhase, setSpeakingPhase] = useState<SpeakingPhase>("idle");
-  const [prepSeconds, setPrepSeconds] = useState(60);
-  const [recordSeconds, setRecordSeconds] = useState(120);
+  const [prepSeconds, setPrepSeconds] = useState(0);
+  const [recordSeconds, setRecordSeconds] = useState(45);
   const [transcript, setTranscript] = useState("");
   const [audioBlob, setAudioBlob] = useState<Blob>();
   const [audioUrl, setAudioUrl] = useState("");
@@ -177,8 +182,9 @@ export function SpeakingTraining() {
       }
       setLoading(false);
     }
-    setPrepSeconds(60);
-    setRecordSeconds(120);
+    const timing = getSpeakingTiming(trainingQuestion);
+    setPrepSeconds(timing.prepSeconds);
+    setRecordSeconds(timing.recordSeconds);
     setTranscript("");
     setLatestFeedback("");
     setAudioBlob(undefined);
@@ -277,8 +283,9 @@ export function SpeakingTraining() {
     audioContextRef.current?.close();
     audioContextRef.current = null;
     audioBuffersRef.current = [];
-    setPrepSeconds(60);
-    setRecordSeconds(120);
+    const timing = getSpeakingTiming(question);
+    setPrepSeconds(timing.prepSeconds);
+    setRecordSeconds(timing.recordSeconds);
     setTranscript("");
     setAudioBlob(undefined);
     setAudioUrl("");
@@ -307,7 +314,8 @@ export function SpeakingTraining() {
     setLoading(true);
     try {
       const uploadedAudioUrl = await ensureUploadedAudio();
-      const usedSeconds = Math.max(0, 120 - recordSeconds) || 120;
+      const timing = getSpeakingTiming(question);
+      const usedSeconds = Math.max(0, timing.recordSeconds - recordSeconds) || timing.recordSeconds;
       const result = await client.transcribeSpeakingAudio({ audio_url: uploadedAudioUrl, duration_seconds: usedSeconds });
       setTranscription(result);
       setTranscript(result.transcript);
@@ -328,12 +336,13 @@ export function SpeakingTraining() {
     setLoading(true);
     try {
       const uploadedAudioUrl = await ensureUploadedAudio();
-      const usedSeconds = Math.max(0, 120 - recordSeconds);
+      const timing = getSpeakingTiming(question);
+      const usedSeconds = Math.max(0, timing.recordSeconds - recordSeconds);
       const session = await client.createSpeakingSession({
         question_id: question.id,
         transcript,
         transcript_timestamps: transcription?.transcript_timestamps,
-        duration_seconds: usedSeconds || 120,
+        duration_seconds: usedSeconds || timing.recordSeconds,
         audio_url: uploadedAudioUrl,
         speech_rate_wpm: transcription?.speech_rate_wpm,
         pause_count: transcription?.pause_count,
