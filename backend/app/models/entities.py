@@ -42,6 +42,7 @@ class User(Base):
     writing_corrections: Mapped[List["WritingCorrection"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     speaking_questions: Mapped[List["SpeakingQuestion"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     speaking_sessions: Mapped[List["SpeakingPracticeSession"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    daily_focus_sessions: Mapped[List["DailyFocusSession"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
 
 class ActionTemplate(Base):
@@ -271,3 +272,22 @@ class SpeakingPracticeSession(Base):
 
     user: Mapped[User] = relationship(back_populates="speaking_sessions")
     question: Mapped[SpeakingQuestion] = relationship(back_populates="sessions")
+
+
+class DailyFocusSession(Base):
+    __tablename__ = "daily_focus_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    focus_date: Mapped[date] = mapped_column(Date, index=True)
+    module: Mapped[str] = mapped_column(String(40), default="Speaking")
+    title: Mapped[str] = mapped_column(String(160), default="今日 15 分钟口语训练")
+    status: Mapped[str] = mapped_column(String(40), default="not_started", index=True)
+    planned_minutes: Mapped[int] = mapped_column(Integer, default=15)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    interrupted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    user: Mapped[User] = relationship(back_populates="daily_focus_sessions")

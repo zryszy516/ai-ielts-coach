@@ -2,6 +2,7 @@ import { Button, Card, Empty, Input, List, Modal, Select, Segmented, Space, Stat
 import dayjs from "dayjs";
 import { ImagePlus, Mic, Play, Square, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { client } from "../api/client";
 import type { SpeakingQuestion, SpeakingQuestionPreviewItem, SpeakingSession, SpeakingTranscription } from "../types";
 
@@ -34,6 +35,8 @@ export function SpeakingTraining() {
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioBuffersRef = useRef<Float32Array[]>([]);
+  const dailyStartedRef = useRef(false);
+  const [searchParams] = useSearchParams();
 
   const activePart = selectedPart === "全部" ? undefined : selectedPart;
   const canInterrupt = speakingPhase !== "idle" || Boolean(audioBlob) || Boolean(transcript);
@@ -57,6 +60,13 @@ export function SpeakingTraining() {
   useEffect(() => {
     loadQuestions(1, questionPageSize);
   }, [selectedPart]);
+
+  useEffect(() => {
+    if (searchParams.get("daily") === "1" && !dailyStartedRef.current) {
+      dailyStartedRef.current = true;
+      startSpeakingPractice();
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (speakingPhase === "prep" && prepSeconds > 0) {
@@ -270,6 +280,9 @@ export function SpeakingTraining() {
     setTranscription(undefined);
     setLatestFeedback("");
     setSpeakingPhase("idle");
+    if (searchParams.get("daily") === "1") {
+      void client.interruptDailyFocus();
+    }
     antdMessage.info("已中断本次训练，未保存记录");
   };
 
@@ -332,6 +345,9 @@ export function SpeakingTraining() {
       });
       await loadSpeakingSessions();
       await loadQuestions(questionPage, questionPageSize);
+      if (searchParams.get("daily") === "1") {
+        await client.completeDailyFocus();
+      }
       antdMessage.success("口语训练记录已保存");
     } catch {
       antdMessage.error("口语反馈生成失败，请检查录音或转写文本");

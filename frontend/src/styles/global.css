@@ -172,6 +172,15 @@ body {
   color: #cbd5e1;
 }
 
+.dailyFocusHero {
+  border-color: #cddbd5;
+  background: #fbfcfa;
+}
+
+.dailyFocusHero .ant-card-body {
+  padding: 28px;
+}
+
 .coachPage {
   display: flex;
   flex-direction: column;

@@ -239,6 +239,7 @@ class DashboardRead(BaseModel):
     recent_minutes: int
     weak_modules: List[str]
     ai_suggestion: str
+    daily_focus: dict
 
 
 class AnalyticsRead(BaseModel):
@@ -247,6 +248,23 @@ class AnalyticsRead(BaseModel):
     module_accuracy: List[dict]
     seven_day_activity: List[dict]
     ai_summary: str
+
+
+class DailyFocusRead(BaseModel):
+    id: int
+    user_id: int
+    focus_date: date
+    module: str
+    title: str
+    status: str
+    planned_minutes: int
+    started_at: Optional[datetime]
+    completed_at: Optional[datetime]
+    interrupted_at: Optional[datetime]
+    streak_days: int = 0
+    week_completed_count: int = 0
+
+    model_config = {"from_attributes": True}
 
 
 class CoachMessage(BaseModel):

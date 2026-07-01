@@ -15,6 +15,7 @@ from app.agents.coach_graph import run_coach_graph, stream_coach_graph
 from app.models.entities import (
     ActionTemplate,
     CoachChatMessage,
+    DailyFocusSession,
     LearningLog,
     LearningMaterial,
     MaterialChunk,
@@ -35,6 +36,7 @@ from app.schemas.schemas import (
     CoachChatMessageRead,
     CoachReply,
     DashboardRead,
+    DailyFocusRead,
     LearningMaterialCreate,
     LearningMaterialRead,
     LearningLogCreate,
@@ -183,9 +185,78 @@ def list_material_chunks(material_id: int, db: Session = Depends(get_db)):
     return db.query(MaterialChunk).filter(MaterialChunk.material_id == material_id).order_by(MaterialChunk.chunk_index).all()
 
 
+def get_or_create_daily_focus(db: Session, user: User, focus_date: date = None) -> DailyFocusSession:
+    target_date = focus_date or date.today()
+    focus = (
+        db.query(DailyFocusSession)
+        .filter(DailyFocusSession.user_id == user.id, DailyFocusSession.focus_date == target_date)
+        .first()
+    )
+    if not focus:
+        focus = DailyFocusSession(
+            user_id=user.id,
+            focus_date=target_date,
+            module="Speaking",
+            title="今日 15 分钟口语训练",
+            status="not_started",
+            planned_minutes=15,
+        )
+        db.add(focus)
+        db.commit()
+        db.refresh(focus)
+    return focus
+
+
+def focus_stats(db: Session, user: User) -> dict:
+    streak = 0
+    day = date.today()
+    while True:
+        completed = (
+            db.query(DailyFocusSession)
+            .filter(
+                DailyFocusSession.user_id == user.id,
+                DailyFocusSession.focus_date == day,
+                DailyFocusSession.status == "completed",
+            )
+            .first()
+        )
+        if not completed:
+            break
+        streak += 1
+        day = day - timedelta(days=1)
+    week_start = date.today() - timedelta(days=date.today().weekday())
+    week_completed = (
+        db.query(DailyFocusSession)
+        .filter(
+            DailyFocusSession.user_id == user.id,
+            DailyFocusSession.focus_date >= week_start,
+            DailyFocusSession.status == "completed",
+        )
+        .count()
+    )
+    return {"streak_days": streak, "week_completed_count": week_completed}
+
+
+def focus_payload(db: Session, user: User, focus: DailyFocusSession) -> dict:
+    return {
+        "id": focus.id,
+        "user_id": focus.user_id,
+        "focus_date": focus.focus_date,
+        "module": focus.module,
+        "title": focus.title,
+        "status": focus.status,
+        "planned_minutes": focus.planned_minutes,
+        "started_at": focus.started_at,
+        "completed_at": focus.completed_at,
+        "interrupted_at": focus.interrupted_at,
+        **focus_stats(db, user),
+    }
+
+
 @router.get("/dashboard", response_model=DashboardRead)
 def dashboard(db: Session = Depends(get_db)):
     user = get_default_user(db)
+    focus = get_or_create_daily_focus(db, user)
     today = date.today()
     today_logs = db.query(LearningLog).filter(
         LearningLog.user_id == user.id,
@@ -206,7 +277,50 @@ def dashboard(db: Session = Depends(get_db)):
         recent_minutes=sum(log.actual_minutes or 0 for log in logs),
         weak_modules=[item.strip() for item in user.weak_modules.split(",") if item.strip()],
         ai_suggestion=generate_fast_daily_suggestion(user, []),
+        daily_focus=focus_payload(db, user, focus),
     )
+
+
+@router.get("/daily-focus/today", response_model=DailyFocusRead)
+def read_today_focus(db: Session = Depends(get_db)):
+    user = get_default_user(db)
+    return focus_payload(db, user, get_or_create_daily_focus(db, user))
+
+
+@router.post("/daily-focus/start", response_model=DailyFocusRead)
+def start_today_focus(db: Session = Depends(get_db)):
+    user = get_default_user(db)
+    focus = get_or_create_daily_focus(db, user)
+    if focus.status != "completed":
+        focus.status = "in_progress"
+        focus.started_at = focus.started_at or datetime.now()
+        focus.interrupted_at = None
+        db.commit()
+        db.refresh(focus)
+    return focus_payload(db, user, focus)
+
+
+@router.post("/daily-focus/complete", response_model=DailyFocusRead)
+def complete_today_focus(db: Session = Depends(get_db)):
+    user = get_default_user(db)
+    focus = get_or_create_daily_focus(db, user)
+    focus.status = "completed"
+    focus.completed_at = datetime.now()
+    db.commit()
+    db.refresh(focus)
+    return focus_payload(db, user, focus)
+
+
+@router.post("/daily-focus/interrupt", response_model=DailyFocusRead)
+def interrupt_today_focus(db: Session = Depends(get_db)):
+    user = get_default_user(db)
+    focus = get_or_create_daily_focus(db, user)
+    if focus.status != "completed":
+        focus.status = "interrupted"
+        focus.interrupted_at = datetime.now()
+        db.commit()
+        db.refresh(focus)
+    return focus_payload(db, user, focus)
 
 
 @router.post("/tasks/generate", response_model=list[StudyTaskRead])

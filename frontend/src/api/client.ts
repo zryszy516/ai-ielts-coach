@@ -3,6 +3,7 @@ import type {
   Analytics,
   CoachChatMessage,
   Dashboard,
+  DailyFocus,
   LearningLog,
   LearningMaterial,
   ProgressAssessment,
@@ -28,6 +29,10 @@ const api = axios.create({
 
 export const client = {
   getDashboard: async () => (await api.get<Dashboard>("/dashboard")).data,
+  getDailyFocus: async () => (await api.get<DailyFocus>("/daily-focus/today")).data,
+  startDailyFocus: async () => (await api.post<DailyFocus>("/daily-focus/start")).data,
+  completeDailyFocus: async () => (await api.post<DailyFocus>("/daily-focus/complete")).data,
+  interruptDailyFocus: async () => (await api.post<DailyFocus>("/daily-focus/interrupt")).data,
   getProfile: async () => (await api.get<User>("/profile")).data,
   updateProfile: async (user: User) => (await api.put<User>(`/profile/${user.id}`, user)).data,
   getProfileAssessment: async () => (await api.get<ProgressAssessment>("/profile/assessment")).data,

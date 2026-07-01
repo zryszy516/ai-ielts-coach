@@ -30,6 +30,21 @@ export type ProgressAssessment = {
   suggestions: ProgressSuggestion[];
 };
 
+export type DailyFocus = {
+  id: number;
+  user_id: number;
+  focus_date: string;
+  module: string;
+  title: string;
+  status: "not_started" | "in_progress" | "completed" | "interrupted";
+  planned_minutes: number;
+  started_at?: string | null;
+  completed_at?: string | null;
+  interrupted_at?: string | null;
+  streak_days: number;
+  week_completed_count: number;
+};
+
 export type StudyTask = {
   id: number;
   user_id: number;
@@ -229,6 +244,7 @@ export type Dashboard = {
   recent_minutes: number;
   weak_modules: string[];
   ai_suggestion: string;
+  daily_focus: DailyFocus;
 };
 
 export type Analytics = {
