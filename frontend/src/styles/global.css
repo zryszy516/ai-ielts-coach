@@ -197,6 +197,39 @@ body {
   margin-bottom: 8px;
 }
 
+.speakingTrainer {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr);
+  gap: 16px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.speakingTrainer > .ant-card:last-child {
+  grid-column: 1 / -1;
+}
+
+.speakingQuestionShell {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 260px;
+  padding: 16px;
+  border: 1px solid #d8e2dc;
+  border-radius: 8px;
+  background: #f9fbf8;
+}
+
+.speakingPromptPreview,
+.speakingFeedback {
+  padding: 14px;
+  border-radius: 8px;
+  background: #eef3ef;
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+
 @media (max-width: 720px) {
   .content {
     padding: 16px;
@@ -214,5 +247,9 @@ body {
   .coachPage {
     height: calc(100vh - 88px);
     min-height: 520px;
+  }
+
+  .speakingTrainer {
+    grid-template-columns: 1fr;
   }
 }

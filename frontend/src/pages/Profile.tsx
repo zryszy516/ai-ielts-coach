@@ -1,36 +1,70 @@
-import { Button, Card, DatePicker, Form, Input, InputNumber, Space, Typography, message } from "antd";
+import { Alert, Button, Card, Checkbox, DatePicker, Empty, Form, Input, InputNumber, List, Space, Tag, Typography, message } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
 import { client } from "../api/client";
 import { useAppStore } from "../store/appStore";
-import type { User } from "../types";
+import type { ProgressAssessment, User } from "../types";
 
 export function Profile() {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
+  const [assessmentLoading, setAssessmentLoading] = useState(false);
+  const [applyLoading, setApplyLoading] = useState(false);
   const setUser = useAppStore((state) => state.setUser);
   const [profile, setProfile] = useState<User>();
+  const [assessment, setAssessment] = useState<ProgressAssessment>();
+  const [selectedModules, setSelectedModules] = useState<string[]>([]);
+
+  const syncProfile = (user: User) => {
+    setProfile(user);
+    setUser(user);
+    form.setFieldsValue({ ...user, exam_date: user.exam_date ? dayjs(user.exam_date) : undefined });
+  };
 
   useEffect(() => {
-    client.getProfile().then((user) => {
-      setProfile(user);
-      setUser(user);
-      form.setFieldsValue({ ...user, exam_date: user.exam_date ? dayjs(user.exam_date) : undefined });
-    });
-  }, [form, setUser]);
+    client.getProfile().then(syncProfile);
+  }, []);
 
   const save = async (values: any) => {
     if (!profile) return;
     setLoading(true);
-    const updated = await client.updateProfile({
-      ...profile,
-      ...values,
-      exam_date: values.exam_date ? values.exam_date.format("YYYY-MM-DD") : null
-    });
-    setProfile(updated);
-    setUser(updated);
-    message.success("用户画像已保存");
-    setLoading(false);
+    try {
+      const updated = await client.updateProfile({
+        ...profile,
+        ...values,
+        exam_date: values.exam_date ? values.exam_date.format("YYYY-MM-DD") : null
+      });
+      syncProfile(updated);
+      message.success("用户画像已保存");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const runAssessment = async () => {
+    setAssessmentLoading(true);
+    try {
+      const result = await client.getProfileAssessment();
+      setAssessment(result);
+      setSelectedModules(result.suggestions.filter((item) => item.should_update).map((item) => item.module));
+      if (!result.suggestions.length) {
+        message.info("最近记录还不够，暂时无法形成可靠画像建议");
+      }
+    } finally {
+      setAssessmentLoading(false);
+    }
+  };
+
+  const applyAssessment = async () => {
+    setApplyLoading(true);
+    try {
+      const updated = await client.applyProfileAssessment(selectedModules);
+      syncProfile(updated);
+      message.success("用户画像已根据已选择建议更新");
+      await runAssessment();
+    } finally {
+      setApplyLoading(false);
+    }
   };
 
   return (
@@ -39,6 +73,68 @@ export function Profile() {
         <Typography.Title level={2}>用户画像</Typography.Title>
         <Typography.Text type="secondary">任务规划器会根据画像选择合适的训练模板。</Typography.Text>
       </div>
+      <Card title="能力评估">
+        <Space direction="vertical" size="middle" className="wide">
+          <Alert
+            type="info"
+            showIcon
+            message="AI 会读取最近 30 天的学习记录、作文批改和背词记录，给出是否调整画像分数的建议。最终是否更新由你确认。"
+          />
+          <Space>
+            <Button onClick={runAssessment} loading={assessmentLoading}>生成能力评估</Button>
+            <Button
+              type="primary"
+              onClick={applyAssessment}
+              loading={applyLoading}
+              disabled={!selectedModules.length}
+            >
+              确认更新画像
+            </Button>
+          </Space>
+          {assessment ? (
+            assessment.suggestions.length ? (
+              <List
+                dataSource={assessment.suggestions}
+                renderItem={(item) => (
+                  <List.Item>
+                    <Space direction="vertical" size={6} className="wide">
+                      <Space wrap>
+                        {item.should_update ? (
+                          <Checkbox
+                            checked={selectedModules.includes(item.module)}
+                            onChange={(event) => {
+                              setSelectedModules((current) =>
+                                event.target.checked
+                                  ? [...new Set([...current, item.module])]
+                                  : current.filter((module) => module !== item.module)
+                              );
+                            }}
+                          />
+                        ) : null}
+                        <Typography.Text strong>{item.label}</Typography.Text>
+                        <Tag color={item.confidence === "high" ? "green" : item.confidence === "medium" ? "blue" : "default"}>
+                          {item.confidence === "high" ? "高置信" : item.confidence === "medium" ? "中置信" : "低置信"}
+                        </Tag>
+                        {item.current_score !== null && item.current_score !== undefined ? (
+                          <Tag>
+                            {item.current_score}
+                            {item.suggested_score !== null && item.suggested_score !== undefined ? ` -> ${item.suggested_score}` : ""}
+                          </Tag>
+                        ) : null}
+                        {!item.should_update ? <Tag>仅观察</Tag> : null}
+                      </Space>
+                      <Typography.Text>{item.evidence}</Typography.Text>
+                      <Typography.Text type="secondary">{item.reason}</Typography.Text>
+                    </Space>
+                  </List.Item>
+                )}
+              />
+            ) : (
+              <Empty description="最近记录不足，先积累几次学习记录或作文批改后再评估" />
+            )
+          ) : null}
+        </Space>
+      </Card>
       <Card>
         <Form layout="vertical" form={form} onFinish={save}>
           <div className="formGrid">

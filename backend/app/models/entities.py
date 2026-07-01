@@ -40,6 +40,8 @@ class User(Base):
     vocabulary_items: Mapped[List["VocabularyItem"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     coach_messages: Mapped[List["CoachChatMessage"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     writing_corrections: Mapped[List["WritingCorrection"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    speaking_questions: Mapped[List["SpeakingQuestion"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    speaking_sessions: Mapped[List["SpeakingPracticeSession"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
 
 class ActionTemplate(Base):
@@ -220,3 +222,48 @@ class WritingCorrection(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
 
     user: Mapped[User] = relationship(back_populates="writing_corrections")
+
+
+class SpeakingQuestion(Base):
+    __tablename__ = "speaking_questions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    part: Mapped[str] = mapped_column(String(40), default="Part 2", index=True)
+    topic: Mapped[str] = mapped_column(String(120), default="未分类", index=True)
+    title: Mapped[str] = mapped_column(String(220))
+    prompt: Mapped[str] = mapped_column(Text)
+    cue_points: Mapped[str] = mapped_column(Text, default="")
+    source_title: Mapped[str] = mapped_column(String(180), default="")
+    status: Mapped[str] = mapped_column(String(40), default="not_practiced", index=True)
+    practice_count: Mapped[int] = mapped_column(Integer, default=0)
+    last_practiced_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+    user: Mapped[User] = relationship(back_populates="speaking_questions")
+    sessions: Mapped[List["SpeakingPracticeSession"]] = relationship(
+        back_populates="question", cascade="all, delete-orphan", order_by="SpeakingPracticeSession.created_at.desc()"
+    )
+
+
+class SpeakingPracticeSession(Base):
+    __tablename__ = "speaking_practice_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("speaking_questions.id"), index=True)
+    audio_url: Mapped[str] = mapped_column(String(500), default="")
+    transcript: Mapped[str] = mapped_column(Text, default="")
+    duration_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    feedback: Mapped[str] = mapped_column(Text, default="")
+    fluency_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    coherence_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    lexical_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    grammar_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    pronunciation_note: Mapped[str] = mapped_column(Text, default="")
+    issue_tags: Mapped[str] = mapped_column(String(255), default="")
+    next_drill: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+    user: Mapped[User] = relationship(back_populates="speaking_sessions")
+    question: Mapped[SpeakingQuestion] = relationship(back_populates="sessions")

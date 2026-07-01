@@ -18,6 +18,8 @@ from app.models.entities import (
     LearningLog,
     LearningMaterial,
     MaterialChunk,
+    SpeakingPracticeSession,
+    SpeakingQuestion,
     StudyRecord,
     StudyTask,
     TaskStatus,
@@ -40,6 +42,12 @@ from app.schemas.schemas import (
     LearningLogRead,
     LearningLogUpdate,
     MaterialChunkRead,
+    ProgressAssessmentApply,
+    ProgressAssessmentRead,
+    SpeakingQuestionImport,
+    SpeakingQuestionRead,
+    SpeakingSessionCreate,
+    SpeakingSessionRead,
     StudyRecordRead,
     StudyTaskRead,
     TaskCompleteRequest,
@@ -55,17 +63,22 @@ from app.schemas.schemas import (
     WritingCorrectionCreate,
     WritingCorrectionRead,
 )
+from app.services.assessment import apply_progress_suggestions, assess_user_progress
 from app.services.coach import generate_daily_suggestion, generate_fast_daily_suggestion, generate_task_feedback
 from app.services.learning_logs import create_learning_log, extract_learning_log
 from app.services.materials import create_material
 from app.services.planner import generate_daily_tasks
+from app.services.speaking import create_speaking_session, import_speaking_questions, recommend_speaking_question
 from app.services.vocabulary import add_difficult_word, add_vocabulary_count, get_vocabulary_overview
 from app.services.writing import correct_writing
 
 router = APIRouter(prefix="/api")
 UPLOAD_DIR = Path("uploads/writing")
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+SPEAKING_UPLOAD_DIR = Path("uploads/speaking")
+SPEAKING_UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif"}
+ALLOWED_AUDIO_TYPES = {"audio/webm", "audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav", "audio/ogg"}
 
 
 def get_default_user(db: Session) -> User:
@@ -95,6 +108,18 @@ def create_profile(payload: UserCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     return user
+
+
+@router.get("/profile/assessment", response_model=ProgressAssessmentRead)
+def read_profile_assessment(db: Session = Depends(get_db)):
+    user = get_default_user(db)
+    return assess_user_progress(db, user)
+
+
+@router.post("/profile/assessment/apply", response_model=UserRead)
+def apply_profile_assessment(payload: ProgressAssessmentApply, db: Session = Depends(get_db)):
+    user = get_default_user(db)
+    return apply_progress_suggestions(db, user, payload.modules)
 
 
 @router.put("/profile/{user_id}", response_model=UserRead)
@@ -543,6 +568,79 @@ def list_coach_message_dates(db: Session = Depends(get_db)):
     user = get_default_user(db)
     dates = {message.created_at.date().isoformat() for message in db.query(CoachChatMessage).filter(CoachChatMessage.user_id == user.id).all()}
     return sorted(dates, reverse=True)
+
+
+@router.post("/speaking/questions/import", response_model=list[SpeakingQuestionRead])
+def import_speaking_question_bank(payload: SpeakingQuestionImport, db: Session = Depends(get_db)):
+    if not payload.content.strip():
+        raise HTTPException(status_code=400, detail="口语题库内容不能为空")
+    user = get_default_user(db)
+    return import_speaking_questions(db, user, payload.source_title, payload.content)
+
+
+@router.get("/speaking/questions", response_model=list[SpeakingQuestionRead])
+def list_speaking_questions(
+    part: Optional[str] = None,
+    status: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    user = get_default_user(db)
+    query = db.query(SpeakingQuestion).filter(SpeakingQuestion.user_id == user.id)
+    if part:
+        query = query.filter(SpeakingQuestion.part == part)
+    if status:
+        query = query.filter(SpeakingQuestion.status == status)
+    return query.order_by(SpeakingQuestion.practice_count.asc(), SpeakingQuestion.created_at.desc()).all()
+
+
+@router.get("/speaking/questions/recommend", response_model=SpeakingQuestionRead)
+def recommend_speaking_training_question(part: str = "Part 2", db: Session = Depends(get_db)):
+    user = get_default_user(db)
+    question = recommend_speaking_question(db, user, part)
+    if not question:
+        raise HTTPException(status_code=404, detail="暂无可训练的口语题，请先导入口语题库")
+    return question
+
+
+@router.post("/speaking/audio")
+def upload_speaking_audio(file: UploadFile = File(...)):
+    if file.content_type not in ALLOWED_AUDIO_TYPES:
+        raise HTTPException(status_code=400, detail="只支持 WEBM、MP3、MP4、WAV 或 OGG 音频")
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in {".webm", ".mp3", ".mp4", ".wav", ".ogg"}:
+        suffix = ".webm"
+    filename = f"{uuid.uuid4().hex}{suffix}"
+    target = SPEAKING_UPLOAD_DIR / filename
+    with target.open("wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    return {"audio_url": f"/uploads/speaking/{filename}"}
+
+
+@router.post("/speaking/sessions", response_model=SpeakingSessionRead)
+def create_speaking_practice_session(payload: SpeakingSessionCreate, db: Session = Depends(get_db)):
+    user = get_default_user(db)
+    question = db.get(SpeakingQuestion, payload.question_id)
+    if not question or question.user_id != user.id:
+        raise HTTPException(status_code=404, detail="口语题目不存在")
+    if not payload.transcript.strip():
+        raise HTTPException(status_code=400, detail="请先填写本次口语转写文本，第一版暂不自动语音识别")
+    return create_speaking_session(
+        db,
+        user,
+        question,
+        payload.transcript,
+        payload.duration_seconds,
+        payload.audio_url,
+    )
+
+
+@router.get("/speaking/sessions", response_model=list[SpeakingSessionRead])
+def list_speaking_practice_sessions(question_id: Optional[int] = None, db: Session = Depends(get_db)):
+    user = get_default_user(db)
+    query = db.query(SpeakingPracticeSession).filter(SpeakingPracticeSession.user_id == user.id)
+    if question_id:
+        query = query.filter(SpeakingPracticeSession.question_id == question_id)
+    return query.order_by(SpeakingPracticeSession.created_at.desc(), SpeakingPracticeSession.id.desc()).limit(30).all()
 
 
 @router.post("/coach/chat/stream")

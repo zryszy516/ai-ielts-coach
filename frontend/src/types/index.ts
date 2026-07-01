@@ -15,6 +15,21 @@ export type User = {
   updated_at: string;
 };
 
+export type ProgressSuggestion = {
+  module: string;
+  label: string;
+  current_score?: number | null;
+  suggested_score?: number | null;
+  should_update: boolean;
+  confidence: string;
+  evidence: string;
+  reason: string;
+};
+
+export type ProgressAssessment = {
+  suggestions: ProgressSuggestion[];
+};
+
 export type StudyTask = {
   id: number;
   user_id: number;
@@ -122,6 +137,40 @@ export type CoachChatMessage = {
   role: "user" | "coach";
   content: string;
   created_at: string;
+};
+
+export type SpeakingQuestion = {
+  id: number;
+  user_id: number;
+  part: string;
+  topic: string;
+  title: string;
+  prompt: string;
+  cue_points: string;
+  source_title: string;
+  status: "not_practiced" | "practiced" | "needs_retry" | "mastered";
+  practice_count: number;
+  last_practiced_at?: string | null;
+  created_at: string;
+};
+
+export type SpeakingSession = {
+  id: number;
+  user_id: number;
+  question_id: number;
+  audio_url: string;
+  transcript: string;
+  duration_seconds: number;
+  feedback: string;
+  fluency_score?: number | null;
+  coherence_score?: number | null;
+  lexical_score?: number | null;
+  grammar_score?: number | null;
+  pronunciation_note: string;
+  issue_tags: string;
+  next_drill: string;
+  created_at: string;
+  question: SpeakingQuestion;
 };
 
 export type WritingCorrection = {

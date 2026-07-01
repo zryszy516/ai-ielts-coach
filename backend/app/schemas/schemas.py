@@ -34,6 +34,25 @@ class UserRead(UserBase):
     model_config = {"from_attributes": True}
 
 
+class ProgressSuggestionRead(BaseModel):
+    module: str
+    label: str
+    current_score: Optional[float] = None
+    suggested_score: Optional[float] = None
+    should_update: bool
+    confidence: str
+    evidence: str
+    reason: str
+
+
+class ProgressAssessmentRead(BaseModel):
+    suggestions: List[ProgressSuggestionRead]
+
+
+class ProgressAssessmentApply(BaseModel):
+    modules: List[str]
+
+
 class ActionTemplateRead(BaseModel):
     id: int
     title: str
@@ -246,6 +265,56 @@ class CoachChatMessageRead(BaseModel):
     role: str
     content: str
     created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SpeakingQuestionImport(BaseModel):
+    source_title: str = "口语题库"
+    content: str
+
+
+class SpeakingQuestionRead(BaseModel):
+    id: int
+    user_id: int
+    part: str
+    topic: str
+    title: str
+    prompt: str
+    cue_points: str
+    source_title: str
+    status: str
+    practice_count: int
+    last_practiced_at: Optional[datetime]
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class SpeakingSessionCreate(BaseModel):
+    question_id: int
+    transcript: str
+    duration_seconds: int = Field(default=0, ge=0, le=1200)
+    audio_url: str = ""
+
+
+class SpeakingSessionRead(BaseModel):
+    id: int
+    user_id: int
+    question_id: int
+    audio_url: str
+    transcript: str
+    duration_seconds: int
+    feedback: str
+    fluency_score: Optional[float]
+    coherence_score: Optional[float]
+    lexical_score: Optional[float]
+    grammar_score: Optional[float]
+    pronunciation_note: str
+    issue_tags: str
+    next_drill: str
+    created_at: datetime
+    question: SpeakingQuestionRead
 
     model_config = {"from_attributes": True}
 

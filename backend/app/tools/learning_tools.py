@@ -1,9 +1,11 @@
 import re
 from datetime import datetime, timedelta
+from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.models.entities import LearningLog, StudyRecord, StudyTask, User
+from app.models.entities import CoachChatMessage, LearningLog, StudyRecord, StudyTask, User
+from app.services.assessment import apply_progress_suggestions, assess_user_progress
 from app.services.coach import _record_context, _task_context, _user_context, module_label
 from app.services.learning_logs import MODULE_ALIASES, create_learning_log, extract_learning_log, infer_minutes
 from app.services.materials import format_retrieved_context, search_material_chunks
@@ -17,6 +19,51 @@ from app.services.vocabulary import (
 )
 from app.services.writing import correct_writing
 from app.tools.registry import ToolResult, register_tool
+
+
+PROFILE_UPDATE_MODULES = {"Listening", "Reading", "Writing", "Speaking"}
+
+
+def _format_score(value: Optional[float]) -> str:
+    return "无" if value is None else f"{value:.1f}"
+
+
+def _format_profile_assessment(assessment: dict) -> str:
+    suggestions = assessment.get("suggestions", [])
+    if not suggestions:
+        return "能力评估建议：最近 30 天记录不足，暂时无法可靠判断水平变化。建议先积累 3 次以上带正确率/质量评分的学习记录，或 2 篇以上作文批改后再评估。"
+
+    lines = ["能力评估建议："]
+    pending_modules = []
+    for item in suggestions:
+        score_text = ""
+        if item.get("current_score") is not None:
+            score_text = f" 当前 {_format_score(item.get('current_score'))}"
+            if item.get("suggested_score") is not None:
+                score_text += f" -> 建议 {_format_score(item.get('suggested_score'))}"
+        status = "建议更新" if item.get("should_update") else "仅观察"
+        score_sentence = f"{score_text}。" if score_text else ""
+        lines.append(
+            f"- {item['label']}：{status}。{score_sentence}置信度：{item['confidence']}。"
+            f"证据：{item['evidence']}原因：{item['reason']}"
+        )
+        if item.get("should_update") and item.get("module") in PROFILE_UPDATE_MODULES:
+            pending_modules.append(item["module"])
+
+    if pending_modules:
+        lines.append(f"待确认更新模块：{','.join(pending_modules)}")
+        lines.append("如果你同意，可以直接回复“好的”“可以”或“确认更新”，我会把这些建议写回用户画像。")
+    else:
+        lines.append("当前没有建议直接修改用户画像的单项分，先继续积累记录。")
+    return "\n".join(lines)
+
+
+def _extract_pending_profile_modules(content: str) -> list[str]:
+    match = re.search(r"待确认更新模块[:：]\s*([A-Za-z,\s]+)", content)
+    if not match:
+        return []
+    modules = [item.strip() for item in match.group(1).split(",") if item.strip()]
+    return [module for module in modules if module in PROFILE_UPDATE_MODULES]
 
 
 def _extract_writing_submission(message: str) -> tuple[str, str, str, str, list[str]]:
@@ -153,6 +200,49 @@ def analyze_progress_tool(db: Session, user: User, message: str) -> ToolResult:
         f"高频错因：{'；'.join(tag_lines) or '暂无'}。"
     )
     return ToolResult(name="analyze_progress", content=content)
+
+
+@register_tool("assess_profile_progress")
+def assess_profile_progress_tool(db: Session, user: User, message: str) -> ToolResult:
+    assessment = assess_user_progress(db, user)
+    return ToolResult(name="assess_profile_progress", content=_format_profile_assessment(assessment))
+
+
+@register_tool("apply_profile_progress_suggestions")
+def apply_profile_progress_suggestions_tool(db: Session, user: User, message: str) -> ToolResult:
+    since = datetime.now() - timedelta(hours=24)
+    recent_coach_messages = (
+        db.query(CoachChatMessage)
+        .filter(
+            CoachChatMessage.user_id == user.id,
+            CoachChatMessage.role == "coach",
+            CoachChatMessage.created_at >= since,
+        )
+        .order_by(CoachChatMessage.created_at.desc(), CoachChatMessage.id.desc())
+        .limit(6)
+        .all()
+    )
+    modules: list[str] = []
+    for chat_message in recent_coach_messages:
+        modules = _extract_pending_profile_modules(chat_message.content)
+        if modules:
+            break
+    if not modules:
+        return ToolResult(
+            name="apply_profile_progress_suggestions",
+            content="没有找到最近 24 小时内待确认的能力评估建议。你可以先说“对我能力评估一下”。",
+        )
+
+    updated = apply_progress_suggestions(db, user, modules)
+    labels = "、".join(module_label(module) for module in modules)
+    return ToolResult(
+        name="apply_profile_progress_suggestions",
+        content=(
+            f"已确认并更新用户画像：{labels}。"
+            f"当前总分 {updated.current_score:.1f}；听力 {updated.listening_score:.1f}，阅读 {updated.reading_score:.1f}，"
+            f"写作 {updated.writing_score:.1f}，口语 {updated.speaking_score:.1f}。"
+        ),
+    )
 
 
 @register_tool("create_learning_log")

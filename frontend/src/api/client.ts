@@ -5,6 +5,9 @@ import type {
   Dashboard,
   LearningLog,
   LearningMaterial,
+  ProgressAssessment,
+  SpeakingQuestion,
+  SpeakingSession,
   StudyRecord,
   StudyTask,
   User,
@@ -24,6 +27,9 @@ export const client = {
   getDashboard: async () => (await api.get<Dashboard>("/dashboard")).data,
   getProfile: async () => (await api.get<User>("/profile")).data,
   updateProfile: async (user: User) => (await api.put<User>(`/profile/${user.id}`, user)).data,
+  getProfileAssessment: async () => (await api.get<ProgressAssessment>("/profile/assessment")).data,
+  applyProfileAssessment: async (modules: string[]) =>
+    (await api.post<User>("/profile/assessment/apply", { modules })).data,
   generateTasks: async () => (await api.post<StudyTask[]>("/tasks/generate")).data,
   getTasks: async () => (await api.get<StudyTask[]>("/tasks")).data,
   getTask: async (id: string) => (await api.get<StudyTask>(`/tasks/${id}`)).data,
@@ -56,6 +62,21 @@ export const client = {
   getCoachMessages: async (params?: { chat_date?: string }) =>
     (await api.get<CoachChatMessage[]>("/coach/messages", { params })).data,
   getCoachMessageDates: async () => (await api.get<string[]>("/coach/messages/dates")).data,
+  importSpeakingQuestions: async (payload: { source_title: string; content: string }) =>
+    (await api.post<SpeakingQuestion[]>("/speaking/questions/import", payload)).data,
+  getSpeakingQuestions: async (params?: { part?: string; status?: string }) =>
+    (await api.get<SpeakingQuestion[]>("/speaking/questions", { params })).data,
+  recommendSpeakingQuestion: async (part = "Part 2") =>
+    (await api.get<SpeakingQuestion>("/speaking/questions/recommend", { params: { part } })).data,
+  uploadSpeakingAudio: async (file: Blob) => {
+    const formData = new FormData();
+    formData.append("file", file, "speaking.webm");
+    return (await api.post<{ audio_url: string }>("/speaking/audio", formData)).data;
+  },
+  createSpeakingSession: async (payload: { question_id: number; transcript: string; duration_seconds: number; audio_url?: string }) =>
+    (await api.post<SpeakingSession>("/speaking/sessions", payload)).data,
+  getSpeakingSessions: async (params?: { question_id?: number }) =>
+    (await api.get<SpeakingSession[]>("/speaking/sessions", { params })).data,
   getMaterials: async (params?: { module?: string }) => (await api.get<LearningMaterial[]>("/materials", { params })).data,
   createMaterial: async (payload: {
     title: string;
